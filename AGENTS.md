@@ -3,8 +3,8 @@
 `veil-proxy` v0.11.0（`features = ["api"]`）上のフォワードプロキシとコマンド実行 API。
 
 - 仕様: [docs/specs/veil-proxy-app-v2.md](docs/specs/veil-proxy-app-v2.md)
-- タスク: [docs/backlogs/backlog.md](docs/backlogs/backlog.md)。機能の詳細は `docs/backlogs/features/`、不具合は `docs/backlogs/bugs/`。追加や状態変更のときは `backlog.md` のリンクを必ず更新する。
-- `docs/artifacts/` は一時成果物。リポジトリに含めない。
+- タスク一覧は [docs/backlogs/backlog.md](docs/backlogs/backlog.md)。`features/` には実装予定の機能、詳細、設計を書き、`bugs/` には不具合の詳細と改修案を書く。`backlog.md` と `features/` と `bugs/` は相互にリンクし、追加や状態変更のときは必ず `backlog.md` を更新する。
+- `docs/artifacts/` は AI が作る一時成果物の置き場である。ディレクトリごと `.gitignore` で除外し、リポジトリに含めない。
 - `tokio` クレートは依存に追加しない。プロキシは専用スレッドの `veil::tokio` ランタイムで動かす。`enable_seccomp` と `enable_landlock` は無効のままにする。
 
-このファイルは運用方針が変わったときだけ、短く更新する。
+このファイルは最小限の情報だけを維持し、不用意には更新しない。運用方針が変わったときだけ、短く更新する。
