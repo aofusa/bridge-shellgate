@@ -1,6 +1,6 @@
 # F-006 仕様書の全面レビュー・改訂および単独バイナリ配布対応
 
-- 状態: 進行中
+- 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 - 仕様: [bridge-shellgate-v2.md](../../specs/bridge-shellgate-v2.md)
 

@@ -2,7 +2,7 @@
 
 use crate::auth::socks_userpass_ok;
 use crate::config::AppState;
-use crate::proxy::outbound::{relay_bidirectional, resolve_and_connect, ProxyError, TargetAddr};
+use crate::proxy::outbound::{relay_bidirectional, resolve_and_connect, TargetAddr};
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
@@ -230,6 +230,7 @@ async fn read_exact_idle(stream: &mut TcpStream, buf: &mut [u8], idle: Duration)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proxy::outbound::ProxyError;
 
     #[test]
     fn method_selection_follows_auth() {

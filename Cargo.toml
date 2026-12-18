@@ -3,10 +3,17 @@ name = "bridge-shellgate"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Forward proxy and remote command execution on veil-proxy v0.11.0"
+description = "Forward proxy, remote command execution API, and MCP server"
 
 # 親ディレクトリの実験用ワークスペースからは exclude されている。
 [workspace]
+
+[profile.dist]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
 
 [dependencies]
 veil-proxy = { version = "0.11.0", features = ["api"] }

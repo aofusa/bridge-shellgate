@@ -125,11 +125,17 @@ fn thread_main(
 
     // このスレッドはまだランタイムに入っていない。spawn はワーカーへ配られる。
     // veil::tokio の I/O は作ったスレッドに固定されるため、bind と accept はワーカー上で行う。
+    // Unix は SO_REUSEPORT でワーカー数分のリスナーを張る。Windows は SO_REUSEPORT が無いため
+    // アドレスごとに 1 リスナーだけを張り、accept した接続をランタイムへ spawn する。
     let state = Arc::new(state);
-    let total = specs.len() * threads;
+    #[cfg(unix)]
+    let listeners_per_spec = threads;
+    #[cfg(not(unix))]
+    let listeners_per_spec = 1usize;
+    let total = specs.len() * listeners_per_spec;
     let (tx, rx) = std::sync::mpsc::channel();
     let go = Arc::new(Notify::new());
-    for _ in 0..threads {
+    for _ in 0..listeners_per_spec {
         for (addr, kind) in &specs {
             let tx = tx.clone();
             let go = Arc::clone(&go);

@@ -10,7 +10,7 @@ use std::time::Duration;
 #[command(
     name = "bridge-shellgate",
     version,
-    about = "Forward proxy and remote command API on veil-proxy"
+    about = "Forward proxy, remote command execution API, and MCP server"
 )]
 pub struct CliArgs {
     /// API サーバの待ち受けアドレス。

@@ -6,6 +6,11 @@ use crate::config::AppState;
 use crate::exec::run_sync;
 use veil::api::{Request, Response};
 
+#[veil::route(path = "/healthz", method = "GET")]
+async fn healthz(_req: Request) -> Response {
+    Response::json(&serde_json::json!({ "status": "ok" }))
+}
+
 #[veil::route(path = "/api/v1/exec", method = "POST")]
 async fn exec_command(req: Request) -> Response {
     let Some(state) = req.state::<AppState>() else {
@@ -110,6 +115,11 @@ mod tests {
     #[test]
     fn exec_requires_auth_and_returns_stdout() {
         let api = client(false);
+        let health = api.call(Request::new("GET", "/healthz", vec![], ""));
+        assert_eq!(health.status, 200, "{}", health.text());
+        let health_body: serde_json::Value = serde_json::from_slice(&health.body).unwrap();
+        assert_eq!(health_body["status"], "ok");
+
         let denied = api.call(Request::new(
             "POST",
             "/api/v1/exec",

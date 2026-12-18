@@ -99,13 +99,25 @@ fn validate(req: &ExecRequest, limits: &ExecLimits) -> Result<(), String> {
 
 fn spawn_command(req: &ExecRequest) -> Result<Child, String> {
     let mut command = if req.shell {
-        let mut command = Command::new("sh");
-        command.arg("-c").arg(&req.program);
-        if !req.args.is_empty() {
-            command.arg("--");
-            command.args(&req.args);
+        #[cfg(unix)]
+        {
+            let mut command = Command::new("sh");
+            command.arg("-c").arg(&req.program);
+            if !req.args.is_empty() {
+                command.arg("--");
+                command.args(&req.args);
+            }
+            command
         }
-        command
+        #[cfg(windows)]
+        {
+            let mut command = Command::new("cmd.exe");
+            command.arg("/C").arg(&req.program);
+            if !req.args.is_empty() {
+                command.args(&req.args);
+            }
+            command
+        }
     } else {
         let mut command = Command::new(&req.program);
         command.args(&req.args);
@@ -219,9 +231,7 @@ impl ChildGuard {
     }
 
     fn kill_and_wait(&mut self) -> Option<ExitStatus> {
-        let Some(mut child) = self.0.take() else {
-            return None;
-        };
+        let mut child = self.0.take()?;
         kill_tree(&mut child);
         child.wait().ok()
     }
@@ -244,6 +254,16 @@ fn kill_tree(child: &mut Child) {
         unsafe {
             libc::kill(-pid, libc::SIGKILL);
         }
+    }
+    #[cfg(windows)]
+    {
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid, "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     let _ = child.kill();
 }
@@ -290,16 +310,38 @@ mod tests {
         }
     }
 
+    fn echo_request(text: &str) -> ExecRequest {
+        #[cfg(unix)]
+        {
+            request("echo", &[text])
+        }
+        #[cfg(windows)]
+        {
+            request("cmd.exe", &["/C", "echo", text])
+        }
+    }
+
+    fn sleep_request() -> ExecRequest {
+        #[cfg(unix)]
+        {
+            request("sleep", &["30"])
+        }
+        #[cfg(windows)]
+        {
+            request("cmd.exe", &["/C", "ping -n 30 127.0.0.1 >nul"])
+        }
+    }
+
     #[test]
     fn runs_echo_and_truncates() {
-        let response = run_sync(request("echo", &["hello"]), limits(5, 1024, false)).unwrap();
+        let response = run_sync(echo_request("hello"), limits(5, 1024, false)).unwrap();
         assert_eq!(response.exit_code, 0);
         assert!(response.stdout.contains("hello"));
         assert!(!response.timed_out);
         assert!(!response.truncated);
 
         let long = "a".repeat(100);
-        let response = run_sync(request("echo", &[&long]), limits(5, 8, false)).unwrap();
+        let response = run_sync(echo_request(&long), limits(5, 8, false)).unwrap();
         assert!(response.truncated);
         assert!(response.stdout.len() <= 8);
     }
@@ -307,9 +349,10 @@ mod tests {
     #[test]
     fn timeout_kills_the_child() {
         let started = Instant::now();
-        let response = run_sync(request("sleep", &["30"]), limits(1, 1024, false)).unwrap();
+        let response = run_sync(sleep_request(), limits(1, 1024, false)).unwrap();
         assert!(response.timed_out);
         assert!(started.elapsed() < Duration::from_secs(5));
+        #[cfg(unix)]
         assert_eq!(response.exit_code, 137);
     }
 
@@ -324,6 +367,7 @@ mod tests {
         assert!(response.stdout.contains("hi"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn streaming_cancel_kills_the_process_group() {
         let dir =
@@ -365,15 +409,20 @@ mod tests {
             .trim()
             .parse()
             .unwrap();
-        let proc = format!("/proc/{pid}");
         let deadline = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < deadline && std::path::Path::new(&proc).exists() {
+        while Instant::now() < deadline && process_alive(pid) {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(
-            !std::path::Path::new(&proc).exists(),
+            !process_alive(pid),
             "background sleep {pid} was still alive"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    fn process_alive(pid: i32) -> bool {
+        // SAFETY: シグナル 0 はプロセス存在確認のみで、相手プロセスへシグナルを送らない。
+        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
     }
 }

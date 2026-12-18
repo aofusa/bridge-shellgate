@@ -1,6 +1,6 @@
 # F-007 MCP サーバ（Streamable HTTP + stdio ブリッジモード）
 
-- 状態: 未着手
+- 状態: 進行中
 - 一覧: [backlog.md](../backlog.md)
 - 仕様: [bridge-shellgate-v2.md](../../specs/bridge-shellgate-v2.md)
 

@@ -16,7 +16,7 @@ use veil::tokio::time::timeout;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const PROXY_AUTH_REQUIRED: &[u8] = b"\
 HTTP/1.1 407 Proxy Authentication Required\r\n\
-Proxy-Authenticate: Basic realm=\"veil-proxy\"\r\n\
+Proxy-Authenticate: Basic realm=\"bridge-shellgate\"\r\n\
 Content-Length: 0\r\n\
 Connection: close\r\n\
 \r\n";

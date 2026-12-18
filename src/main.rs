@@ -19,7 +19,11 @@ fn main() {
         }
     };
     for addr in state.open_proxy_warnings() {
-        ftlog::warn!("proxy listen {addr} is not loopback and proxy authentication is disabled");
+        let msg = format!(
+            "proxy listen {addr} is not loopback and proxy authentication is disabled"
+        );
+        ftlog::warn!("{msg}");
+        eprintln!("warning: {msg}");
     }
     eprintln!("{}", startup_banner(&state));
 
@@ -68,9 +72,7 @@ fn build_config(state: &AppState) -> Result<veil::api::Config, String> {
     let mut builder = veil::api::Config::new()
         .builder()
         .log_level("info")
-        .openapi_enabled(true)
-        .openapi_title("bridge-shellgate")
-        .openapi_version("0.1.0");
+        .openapi_enabled(false);
     if let (Some(cert), Some(key)) = (&state.tls_cert, &state.tls_key) {
         builder = builder.listen(&state.api_listen).tls(cert, key);
     } else {
