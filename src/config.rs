@@ -1,9 +1,32 @@
 //! CLI、共有状態、宛先 ACL。
 
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
 use ipnet::IpNet;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
+
+/// サブコマンド。省略時はサーバモードで起動する。
+#[derive(Debug, Clone, Subcommand)]
+pub enum Command {
+    /// ローカルの stdio MCP クライアントとリモートの /mcp エンドポイントを中継する。
+    McpStdio(McpStdioArgs),
+}
+
+/// `mcp-stdio` サブコマンドの引数。
+#[derive(Debug, Clone, Args)]
+pub struct McpStdioArgs {
+    /// 接続先リモートサーバの /mcp URL（例: http://127.0.0.1:8080/mcp）。
+    #[arg(long, env = "APP_MCP_URL")]
+    pub url: String,
+
+    /// API / MCP の Bearer トークン。
+    #[arg(long, env = "APP_AUTH_TOKEN")]
+    pub token: String,
+
+    /// 1 リクエストあたりの HTTP タイムアウト（秒）。
+    #[arg(long, env = "APP_MCP_TIMEOUT_SECS", default_value_t = 65)]
+    pub timeout_secs: u64,
+}
 
 /// 起動引数。環境変数は仕様の `APP_*`。
 #[derive(Debug, Clone, Parser)]
@@ -13,6 +36,9 @@ use std::time::Duration;
     about = "Forward proxy, remote command execution API, and MCP server"
 )]
 pub struct CliArgs {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
     /// API サーバの待ち受けアドレス。
     #[arg(long, env = "APP_API_LISTEN", default_value = "127.0.0.1:8080")]
     pub api_listen: String,
@@ -63,9 +89,9 @@ pub struct CliArgs {
     #[arg(long, env = "APP_PROXY_THREADS", default_value_t = 2)]
     pub proxy_threads: usize,
 
-    /// API の Bearer トークン。
+    /// API の Bearer トークン（サーバモードでは必須）。
     #[arg(long, env = "APP_AUTH_TOKEN")]
-    pub auth_token: String,
+    pub auth_token: Option<String>,
 
     /// プロキシ認証ユーザ名（`--proxy-pass` と併用）。
     #[arg(long, env = "APP_PROXY_USER")]
@@ -93,6 +119,17 @@ pub struct CliArgs {
         default_missing_value = "true"
     )]
     pub allow_shell: bool,
+
+    /// `POST /mcp` エンドポイントを有効にする。
+    #[arg(
+        long,
+        env = "APP_ENABLE_MCP",
+        default_value_t = true,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        default_missing_value = "true"
+    )]
+    pub enable_mcp: bool,
 
     /// コマンド実行タイムアウトの上限（秒）。
     #[arg(long, env = "APP_EXEC_TIMEOUT_SECS", default_value_t = 60)]
@@ -170,6 +207,7 @@ pub struct AppState {
     pub proxy_pass: Option<String>,
     pub acl: EgressAcl,
     pub allow_shell: bool,
+    pub enable_mcp: bool,
     pub exec_timeout_secs: u64,
     pub max_output_bytes: usize,
     pub proxy_connect_timeout: Duration,
@@ -197,9 +235,10 @@ impl AppState {
             }
             _ => {}
         }
-        if args.auth_token.is_empty() {
-            return Err("--auth-token が空です".into());
-        }
+        let auth_token = match args.auth_token {
+            Some(token) if !token.is_empty() => token,
+            _ => return Err("--auth-token (または APP_AUTH_TOKEN) は必須です".into()),
+        };
         if args.proxy_threads == 0 {
             return Err("--proxy-threads は 1 以上にしてください".into());
         }
@@ -241,11 +280,12 @@ impl AppState {
             http_proxy_listen,
             unified_proxy_listen: unified,
             proxy_threads: args.proxy_threads,
-            auth_token: args.auth_token,
+            auth_token,
             proxy_user: args.proxy_user,
             proxy_pass: args.proxy_pass,
             acl: EgressAcl::parse(&args.allow_cidr, &args.deny_cidr)?,
             allow_shell: args.allow_shell,
+            enable_mcp: args.enable_mcp,
             exec_timeout_secs: args.exec_timeout_secs,
             max_output_bytes: args.max_output_bytes,
             proxy_connect_timeout: Duration::from_secs(args.proxy_connect_timeout_secs),
@@ -300,6 +340,7 @@ mod tests {
         assert!(!state.enable_socks5);
         assert!(state.enable_http_proxy);
         assert!(!state.allow_shell);
+        assert!(state.enable_mcp);
         assert_eq!(state.socks5_listen.port(), 1080);
         assert_eq!(state.http_proxy_listen.port(), 3128);
         assert_eq!(state.exec_timeout_secs, 60);

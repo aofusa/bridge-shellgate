@@ -1,7 +1,7 @@
 //! 専用スレッド上の `veil::tokio` ランタイムで SOCKS5 / HTTP を受け付ける。
 
-mod http;
-mod outbound;
+pub(crate) mod http;
+pub(crate) mod outbound;
 mod socks5;
 
 use crate::config::AppState;
@@ -423,6 +423,7 @@ mod tests {
             )
             .unwrap(),
             allow_shell: false,
+            enable_mcp: true,
             exec_timeout_secs: 5,
             max_output_bytes: 4096,
             proxy_connect_timeout: Duration::from_secs(2),

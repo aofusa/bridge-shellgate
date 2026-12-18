@@ -3,14 +3,22 @@
 mod auth;
 mod config;
 mod exec;
+mod mcp;
 mod proxy;
 
-use crate::config::{AppState, CliArgs};
+use crate::config::{AppState, CliArgs, Command};
 use clap::Parser;
 use veil::api::App;
 
 fn main() {
     let args = CliArgs::parse();
+    if let Some(Command::McpStdio(stdio_args)) = args.command {
+        if let Err(err) = mcp::stdio::run(stdio_args) {
+            eprintln!("error: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let state = match AppState::from_cli(args) {
         Ok(state) => state,
         Err(err) => {
@@ -63,6 +71,9 @@ fn startup_banner(state: &AppState) -> String {
     }
     if let Some(addr) = state.unified_proxy_listen {
         parts.push(format!("unified={addr}"));
+    }
+    if state.enable_mcp {
+        parts.push("mcp=on".into());
     }
     format!("bridge-shellgate {}", parts.join(" "))
 }
