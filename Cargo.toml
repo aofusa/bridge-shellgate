@@ -1,0 +1,25 @@
+[package]
+name = "veil-proxy-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Forward proxy and remote command execution on veil-proxy v0.11.0"
+
+# 親ディレクトリの実験用ワークスペースからは exclude されている。
+[workspace]
+
+[dependencies]
+veil-proxy = { version = "0.11.0", features = ["api"] }
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bytes = "1"
+futures = "0.3"
+ftlog = "0.2"
+ipnet = "2"
+subtle = "2"
+base64 = "0.22"
+
+# プロセスグループへの SIGKILL（タイムアウト・キャンセル時に孫プロセスを残さない）
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

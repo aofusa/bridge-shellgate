@@ -1,0 +1,15 @@
+# ライブラリモードのサンドボックスは無効のままにする（ADR-04）。
+# enable_seccomp / enable_landlock を true にすると、コマンド実行の子プロセスが
+# カーネルに拒否される。起動時にもコード側で false を上書きする。
+
+[security]
+enable_seccomp = false
+enable_landlock = false
+
+[logging]
+level = "info"
+
+[api]
+openapi_enabled = true
+openapi_title = "veil-proxy-app"
+openapi_version = "0.1.0"
