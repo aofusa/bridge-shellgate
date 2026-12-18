@@ -44,10 +44,3 @@ cargo test
 
 - Apache License, Version 2.0（[LICENSE-APACHE](LICENSE-APACHE)）
 - MIT License（[LICENSE-MIT](LICENSE-MIT)）
-
-`veil-proxy` に同梱されている第三者コンポーネントの LICENSE も、同じ相対パスで置いてあります。
-
-- [third_party/quinn-udp/LICENSE-APACHE](third_party/quinn-udp/LICENSE-APACHE)
-- [third_party/quinn-udp/LICENSE-MIT](third_party/quinn-udp/LICENSE-MIT)
-- [third_party/swagger-ui-dist/5.34.0/LICENSE](third_party/swagger-ui-dist/5.34.0/LICENSE)
-- [third_party/wasmtime/LICENSE](third_party/wasmtime/LICENSE)
