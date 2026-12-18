@@ -88,7 +88,7 @@ mod tests {
     use veil::api::testing::TestClient;
 
     fn client(allow_shell: bool) -> TestClient {
-        let mut argv = vec!["veil-proxy-app", "--auth-token", "secret"];
+        let mut argv = vec!["bridge-shellgate", "--auth-token", "secret"];
         if allow_shell {
             argv.push("--allow-shell");
         }

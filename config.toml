@@ -11,5 +11,5 @@ level = "info"
 
 [api]
 openapi_enabled = true
-openapi_title = "veil-proxy-app"
+openapi_title = "bridge-shellgate"
 openapi_version = "0.1.0"

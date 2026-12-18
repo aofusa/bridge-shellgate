@@ -327,7 +327,7 @@ mod tests {
     #[test]
     fn streaming_cancel_kills_the_process_group() {
         let dir =
-            std::env::temp_dir().join(format!("veil-proxy-app-cancel-{}", std::process::id()));
+            std::env::temp_dir().join(format!("bridge-shellgate-cancel-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let pidfile = dir.join("child.pid");

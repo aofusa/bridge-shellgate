@@ -8,7 +8,7 @@ use std::time::Duration;
 /// 起動引数。環境変数は仕様の `APP_*`。
 #[derive(Debug, Clone, Parser)]
 #[command(
-    name = "veil-proxy-app",
+    name = "bridge-shellgate",
     version,
     about = "Forward proxy and remote command API on veil-proxy"
 )]
@@ -289,7 +289,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     fn args(extra: &[&str]) -> CliArgs {
-        let mut argv = vec!["veil-proxy-app", "--auth-token", "secret"];
+        let mut argv = vec!["bridge-shellgate", "--auth-token", "secret"];
         argv.extend_from_slice(extra);
         CliArgs::try_parse_from(argv).unwrap()
     }

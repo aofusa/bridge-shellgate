@@ -60,7 +60,7 @@ fn startup_banner(state: &AppState) -> String {
     if let Some(addr) = state.unified_proxy_listen {
         parts.push(format!("unified={addr}"));
     }
-    format!("veil-proxy-app {}", parts.join(" "))
+    format!("bridge-shellgate {}", parts.join(" "))
 }
 
 fn build_config(state: &AppState) -> Result<veil::api::Config, String> {

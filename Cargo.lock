@@ -219,6 +219,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bridge-shellgate"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bytes",
+ "clap",
+ "ftlog",
+ "futures",
+ "ipnet",
+ "libc",
+ "serde",
+ "serde_json",
+ "subtle",
+ "veil-proxy",
+]
+
+[[package]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1556,23 +1573,6 @@ dependencies = [
  "webpki-roots",
  "windows-sys 0.59.0",
  "xxhash-rust",
-]
-
-[[package]]
-name = "veil-proxy-app"
-version = "0.1.0"
-dependencies = [
- "base64",
- "bytes",
- "clap",
- "ftlog",
- "futures",
- "ipnet",
- "libc",
- "serde",
- "serde_json",
- "subtle",
- "veil-proxy",
 ]
 
 [[package]]

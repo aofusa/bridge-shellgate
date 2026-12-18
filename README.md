@@ -1,4 +1,4 @@
-# veil-proxy-app
+# bridge-shellgate
 
 `veil-proxy` v0.11.0（`features = ["api"]`）の上で動くフォワードプロキシと、コマンド実行 API です。外部の `tokio` クレートは使いません。
 

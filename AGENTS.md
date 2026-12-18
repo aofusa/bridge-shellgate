@@ -1,4 +1,4 @@
-# veil-proxy-app
+# bridge-shellgate
 
 `veil-proxy` v0.11.0（`features = ["api"]`）上のフォワードプロキシとコマンド実行 API。
 
