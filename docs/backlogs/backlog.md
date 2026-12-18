@@ -12,5 +12,5 @@
 | [F-006](features/F-006-spec-and-standalone-review.md) | 完了 | 機能 | 仕様書の全面レビュー・改訂および単独バイナリ配布対応 |
 | [B-001](bugs/B-001-cross-platform-compat.md) | 完了 | 不具合 | Windows / macOS でのプロキシ待ち受け・シェル実行・プロセス回収・テスト非互換 |
 | [F-007](features/F-007-mcp-server.md) | 完了 | 機能 | MCP サーバ（Streamable HTTP + stdio ブリッジモード）の設計・実装 |
-| [F-008](features/F-008-docker-proxy-verification.md) | 進行中 | 機能 | Docker 内部ネットワークによるフォワードプロキシ機能検証 |
+| [F-008](features/F-008-docker-proxy-verification.md) | 完了 | 機能 | Docker 内部ネットワークによるフォワードプロキシ機能検証 |
 | [F-009](features/F-009-cross-build-and-os-verification.md) | 進行中 | 機能 | 3 OS (x86_64 / aarch64) Docker クロスビルド整備と実機動作確認 |
