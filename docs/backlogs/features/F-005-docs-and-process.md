@@ -1,6 +1,6 @@
 # F-005 AGENTS.md 運用ルール追記と利用者向け README.md 刷新
 
-- 状態: 進行中
+- 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 
 ## やること
