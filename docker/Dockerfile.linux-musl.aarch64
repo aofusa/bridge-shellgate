@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+# Linux aarch64-unknown-linux-musl 静的リンククロスビルド
+
+ARG BUILDER_PLATFORM=linux/amd64
+FROM --platform=${BUILDER_PLATFORM} messense/rust-musl-cross:aarch64-musl@sha256:ecae5dd62d1c938c14f8071d36c16fa699860aace03bfb5284fb1216474d2643 AS tool-builder
+
+WORKDIR /app
+
+RUN rustup toolchain install 1.89.0 --profile minimal \
+    && rustup default 1.89.0 \
+    && rustup target add aarch64-unknown-linux-musl
+
+ENV BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_musl="--sysroot=/usr/local/musl/aarch64-unknown-linux-musl -isystem /usr/local/musl/aarch64-unknown-linux-musl/include"
+
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends \
+        cmake \
+        nasm \
+        perl \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM tool-builder AS cacher
+
+ARG RUST_TARGET=aarch64-unknown-linux-musl
+
+COPY Cargo.toml Cargo.lock /app/
+
+RUN mkdir src \
+    && echo "fn main() {}" > src/main.rs \
+    && cargo build --profile dist --target "${RUST_TARGET}" --locked \
+    && rm -rf src/
+
+FROM tool-builder AS builder
+
+ARG RUST_TARGET=aarch64-unknown-linux-musl
+
+COPY --from=cacher /root/.cargo /root/.cargo
+COPY --from=cacher /app/target /app/target
+COPY Cargo.toml Cargo.lock /app/
+COPY src /app/src
+
+RUN find src -name '*.rs' -exec touch {} + \
+    && cargo build --profile dist --target "${RUST_TARGET}" --locked
+
+FROM scratch AS artifact
+
+ARG RUST_TARGET=aarch64-unknown-linux-musl
+
+COPY --from=builder /app/target/${RUST_TARGET}/dist/bridge-shellgate /bridge-shellgate
+ENTRYPOINT ["/bridge-shellgate"]

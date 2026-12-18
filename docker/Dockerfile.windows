@@ -1,0 +1,68 @@
+# syntax=docker/dockerfile:1
+# Windows (x86_64-pc-windows-msvc / aarch64-pc-windows-msvc) クロスビルド
+# +crt-static により VC++ 再頒布パッケージ非依存の単独バイナリを生成する。
+
+FROM messense/cargo-xwin:latest@sha256:9856b895265d4966f212228ba64802cf89337e2a2a537aa2533c1b8784cbc81b AS tool-builder
+
+WORKDIR /app
+
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends \
+        cmake \
+        nasm \
+        yasm \
+        perl \
+        golang-go \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG RUST_TARGET=x86_64-pc-windows-msvc
+
+ENV CMAKE_SYSTEM_NAME=Windows \
+    CC_x86_64_pc_windows_msvc=clang-cl \
+    CXX_x86_64_pc_windows_msvc=clang-cl \
+    AR_x86_64_pc_windows_msvc=llvm-ar \
+    CC_aarch64_pc_windows_msvc=clang-cl \
+    CXX_aarch64_pc_windows_msvc=clang-cl \
+    AR_aarch64_pc_windows_msvc=llvm-ar \
+    CFLAGS=-DOPENSSL_NO_ASM \
+    CXXFLAGS=-DOPENSSL_NO_ASM \
+    XWIN_CACHE_DIR=/xwin-cache \
+    CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static" \
+    CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static" \
+    CMAKE=/usr/local/bin/cmake-msvc-static
+
+RUN printf '%s\n' '#!/bin/sh' \
+      'case " $* " in *" --build "*|*" -E "*|*" -P "*|*" --version "*|*" --install "*) exec cmake "$@" ;; esac' \
+      'exec cmake -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "$@"' > /usr/local/bin/cmake-msvc-static \
+    && chmod +x /usr/local/bin/cmake-msvc-static
+
+FROM tool-builder AS cacher
+
+ARG RUST_TARGET=x86_64-pc-windows-msvc
+
+COPY Cargo.toml Cargo.lock /app/
+
+RUN mkdir src \
+    && echo "fn main() {}" > src/main.rs \
+    && cargo xwin build --profile dist --target "${RUST_TARGET}" --locked \
+    && rm -rf src/
+
+FROM tool-builder AS builder
+
+ARG RUST_TARGET=x86_64-pc-windows-msvc
+
+COPY --from=cacher /usr/local/cargo /usr/local/cargo
+COPY --from=cacher /xwin-cache /xwin-cache
+COPY --from=cacher /app/target /app/target
+COPY Cargo.toml Cargo.lock /app/
+COPY src /app/src
+
+RUN find src -name '*.rs' -exec touch {} + \
+    && cargo xwin build --profile dist --target "${RUST_TARGET}" --locked
+
+FROM scratch AS artifact
+
+ARG RUST_TARGET=x86_64-pc-windows-msvc
+
+COPY --from=builder /app/target/${RUST_TARGET}/dist/bridge-shellgate.exe /bridge-shellgate.exe
+ENTRYPOINT ["/bridge-shellgate.exe"]

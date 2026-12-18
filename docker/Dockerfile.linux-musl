@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Linux x86_64-unknown-linux-musl 静的リンククロスビルド
+
+FROM messense/rust-musl-cross:x86_64-musl@sha256:ce75e9174325d4fbb3de85c309e2d7ca29f7500169bc4b5d2c611ff7e86d549a AS tool-builder
+
+WORKDIR /app
+
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends \
+        cmake \
+        nasm \
+        perl \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM tool-builder AS cacher
+
+ARG RUST_TARGET=x86_64-unknown-linux-musl
+
+COPY Cargo.toml Cargo.lock /app/
+
+RUN mkdir src \
+    && echo "fn main() {}" > src/main.rs \
+    && cargo build --profile dist --target "${RUST_TARGET}" --locked \
+    && rm -rf src/
+
+FROM tool-builder AS builder
+
+ARG RUST_TARGET=x86_64-unknown-linux-musl
+
+COPY --from=cacher /root/.cargo /root/.cargo
+COPY --from=cacher /app/target /app/target
+COPY Cargo.toml Cargo.lock /app/
+COPY src /app/src
+
+RUN find src -name '*.rs' -exec touch {} + \
+    && cargo build --profile dist --target "${RUST_TARGET}" --locked
+
+FROM scratch AS artifact
+
+ARG RUST_TARGET=x86_64-unknown-linux-musl
+
+COPY --from=builder /app/target/${RUST_TARGET}/dist/bridge-shellgate /bridge-shellgate
+ENTRYPOINT ["/bridge-shellgate"]

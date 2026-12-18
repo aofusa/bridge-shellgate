@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1
+# macOS (universal2-apple-darwin / x86_64-apple-darwin / aarch64-apple-darwin) クロスビルド
+
+FROM messense/cargo-zigbuild:latest@sha256:eb5578cfc06e070a09deb7b5852474bd128a4e561f9f123261b5ed2405e478b1 AS tool-builder
+
+WORKDIR /app
+
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends \
+        cmake \
+        nasm \
+        yasm \
+        perl \
+        golang-go \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN printf '#!/bin/sh\necho /opt/MacOSX11.3.sdk\n' > /usr/local/bin/xcrun \
+    && chmod +x /usr/local/bin/xcrun
+
+ENV CMAKE_SYSTEM_NAME=Darwin
+
+FROM tool-builder AS cacher
+
+ARG RUST_TARGET=universal2-apple-darwin
+
+COPY Cargo.toml Cargo.lock /app/
+
+RUN mkdir src \
+    && echo "fn main() {}" > src/main.rs \
+    && cargo zigbuild --profile dist --target "${RUST_TARGET}" --locked \
+    && rm -rf src/
+
+FROM tool-builder AS builder
+
+ARG RUST_TARGET=universal2-apple-darwin
+
+COPY --from=cacher /usr/local/cargo /usr/local/cargo
+COPY --from=cacher /app/target /app/target
+COPY Cargo.toml Cargo.lock /app/
+COPY src /app/src
+
+RUN find src -name '*.rs' -exec touch {} + \
+    && cargo zigbuild --profile dist --target "${RUST_TARGET}" --locked
+
+FROM scratch AS artifact
+
+ARG RUST_TARGET=universal2-apple-darwin
+
+COPY --from=builder /app/target/${RUST_TARGET}/dist/bridge-shellgate /bridge-shellgate
+ENTRYPOINT ["/bridge-shellgate"]
