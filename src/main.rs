@@ -64,14 +64,19 @@ fn startup_banner(state: &AppState) -> String {
 }
 
 fn build_config(state: &AppState) -> Result<veil::api::Config, String> {
-    let loaded = veil::api::Config::load().map_err(|err| err.to_string())?;
-    let mut builder = loaded.builder();
+    // 作業ディレクトリの config.toml は読まない。値は固定なので、配布バイナリ単体で同じ設定になる。
+    let mut builder = veil::api::Config::new()
+        .builder()
+        .log_level("info")
+        .openapi_enabled(true)
+        .openapi_title("bridge-shellgate")
+        .openapi_version("0.1.0");
     if let (Some(cert), Some(key)) = (&state.tls_cert, &state.tls_key) {
         builder = builder.listen(&state.api_listen).tls(cert, key);
     } else {
         builder = builder.listen_cleartext(&state.api_listen);
     }
-    // 設定ファイルが後から true になっても、コマンド実行をサンドボックスで殺さない。
+    // コマンド実行がカーネルのサンドボックスで拒否されないよう、無効を固定する（ADR-04）。
     builder = builder
         .set_value("security.enable_seccomp", false)
         .map_err(|err| err.to_string())?

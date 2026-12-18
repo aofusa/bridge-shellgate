@@ -3,7 +3,7 @@
 - 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 - 関連: [F-001](F-001-startup.md)
-- 仕様: [veil-proxy-app-v2.md](../../specs/veil-proxy-app-v2.md) の 6 節、ADR-03
+- 仕様: [bridge-shellgate-v2.md](../../specs/bridge-shellgate-v2.md) の 6 節、ADR-03
 
 ## やること
 

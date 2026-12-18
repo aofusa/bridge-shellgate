@@ -26,7 +26,7 @@
 
 ```text
 +-------------------------------------------------------------------------+
-| プロセス: veil-proxy-app (veil-proxy v0.11.0 / features = ["api"])      |
+| プロセス: bridge-shellgate (veil-proxy v0.11.0 / features = ["api"])    |
 |                                                                         |
 |  [Main Thread: main()]                                                  |
 |   ├── 1. CLI / 環境変数パース (clap)                                    |
@@ -84,7 +84,7 @@ AI 実装者が存在しないメソッドを推測してコンパイルエラ�
 
 ```toml
 [package]
-name = "veil-proxy-app"
+name = "bridge-shellgate"
 version = "0.1.0"
 edition = "2021"
 
@@ -354,7 +354,7 @@ pub enum ProxyError {
 ### 7.1 ファイル構成
 
 ```text
-veil-proxy-app/
+bridge-shellgate/
 ├── Cargo.toml
 ├── config.toml                  # 任意（[logging] や [api] の微調整用）
 └── src/

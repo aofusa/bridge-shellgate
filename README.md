@@ -2,7 +2,7 @@
 
 `veil-proxy` v0.11.0（`features = ["api"]`）の上で動くフォワードプロキシと、コマンド実行 API です。外部の `tokio` クレートは使いません。
 
-仕様は [docs/specs/veil-proxy-app-v2.md](docs/specs/veil-proxy-app-v2.md)、タスクは [docs/backlogs/backlog.md](docs/backlogs/backlog.md) です。
+仕様は [docs/specs/bridge-shellgate-v2.md](docs/specs/bridge-shellgate-v2.md)、タスクは [docs/backlogs/backlog.md](docs/backlogs/backlog.md) です。
 
 ## 起動
 

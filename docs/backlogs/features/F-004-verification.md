@@ -3,7 +3,7 @@
 - 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 - 関連: [F-001](F-001-startup.md)、[F-002](F-002-forward-proxy.md)、[F-003](F-003-exec-api.md)
-- 仕様: [veil-proxy-app-v2.md](../../specs/veil-proxy-app-v2.md) の 10 節
+- 仕様: [bridge-shellgate-v2.md](../../specs/bridge-shellgate-v2.md) の 10 節
 
 ## 設計レビュー
 
@@ -16,7 +16,7 @@
 | 定数時間比較 | `src/auth.rs` |
 | shell 拒否 | ハンドラの `403` とランナーの検証 |
 | 子プロセス回収 | `ChildGuard` とストリーミングのキャンセルテスト |
-| seccomp / landlock は無効 | `config.toml` と起動時の `set_value` |
+| seccomp / landlock は無効 | `src/main.rs` の `build_config` が `false` を固定する |
 
 ## 結合テストと仕様 10.2 の対応
 
