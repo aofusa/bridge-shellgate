@@ -20,3 +20,7 @@
 | [F-012](features/F-012-web-dashboard.md) | 完了 | 機能 | ブラウザから操作できる Web ダッシュボード（シェル・HTTP クライアント・DNS・ステータス） |
 | [F-013](features/F-013-ci-auto-release.md) | 完了 | 機能 | GitHub Actions による CI およびタグ push 時の自動リリース（リリースノート・成果物添付） |
 | [F-014](features/F-014-readme-build-and-browser-guide.md) | 完了 | 機能 | README.md への手動ビルド手順・ブラウザプロキシ設定ガイド・ダッシュボード説明の追記 |
+| [F-015](features/F-015-file-transfer.md) | 未着手 | 機能 | v0.2.0 クライアント・サーバ間ファイル転送 API と Web ダッシュボード Files タブ |
+| [F-016](features/F-016-realtime-screen-capture.md) | 未着手 | 機能 | v0.2.0 リアルタイム画面キャプチャ（REST + WebSocket）と Web ダッシュボード Screen タブ |
+| [F-017](features/F-017-persistent-pty-sessions.md) | 未着手 | 機能 | v0.2.0 永続シェルセッション（PTY 常駐・再接続・WebSocket 双方向操作） |
+| [F-018](features/F-018-v020-docs-and-release.md) | 未着手 | 機能 | v0.2.0 仕様書・README 更新、3 OS クロスビルド検証、リリースノート整備 |
