@@ -3,6 +3,7 @@
 mod auth;
 mod config;
 mod exec;
+mod files;
 mod mcp;
 mod proxy;
 mod ui;
@@ -81,6 +82,9 @@ fn startup_banner(state: &AppState) -> String {
     }
     if state.enable_ui {
         parts.push("ui=on".into());
+    }
+    if state.enable_files {
+        parts.push("files=on".into());
     }
     format!("bridge-shellgate {}", parts.join(" "))
 }

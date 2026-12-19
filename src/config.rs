@@ -3,6 +3,7 @@
 use clap::{Args, Parser, Subcommand};
 use ipnet::IpNet;
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// サブコマンド。省略時はサーバモードで起動する。
@@ -157,6 +158,25 @@ pub struct CliArgs {
     )]
     pub enable_ui: bool,
 
+    /// ファイル転送 API（`/api/v1/files/*`）を有効にする（既定無効）。
+    #[arg(
+        long,
+        env = "APP_ENABLE_FILES",
+        default_value_t = false,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        default_missing_value = "true"
+    )]
+    pub enable_files: bool,
+
+    /// ファイル転送で許可するルートディレクトリ（`--enable-files` 時は必須）。
+    #[arg(long, env = "APP_FILES_ROOT")]
+    pub files_root: Option<PathBuf>,
+
+    /// ファイル転送 1 ファイルあたりの最大サイズ（バイト）。
+    #[arg(long, env = "APP_MAX_FILE_BYTES", default_value_t = 104_857_600)]
+    pub max_file_bytes: u64,
+
     /// コマンド実行タイムアウトの上限（秒）。
     #[arg(long, env = "APP_EXEC_TIMEOUT_SECS", default_value_t = 60)]
     pub exec_timeout_secs: u64,
@@ -235,6 +255,9 @@ pub struct AppState {
     pub allow_shell: bool,
     pub enable_mcp: bool,
     pub enable_ui: bool,
+    pub enable_files: bool,
+    pub files_root: Option<PathBuf>,
+    pub max_file_bytes: u64,
     pub exec_timeout_secs: u64,
     pub max_output_bytes: usize,
     pub proxy_connect_timeout: Duration,
@@ -296,6 +319,32 @@ impl AppState {
                 );
             }
         }
+        let files_root = if args.enable_files {
+            let Some(root) = args.files_root else {
+                return Err(
+                    "--enable-files を有効にするには --files-root (または APP_FILES_ROOT) の指定が必須です"
+                        .into(),
+                );
+            };
+            let canonical = std::fs::canonicalize(&root).map_err(|err| {
+                format!(
+                    "--files-root `{}` を解決できません: {err}",
+                    root.display()
+                )
+            })?;
+            if !canonical.is_dir() {
+                return Err(format!(
+                    "--files-root `{}` はディレクトリではありません",
+                    canonical.display()
+                ));
+            }
+            if args.max_file_bytes == 0 {
+                return Err("--max-file-bytes は 1 以上にしてください".into());
+            }
+            Some(canonical)
+        } else {
+            None
+        };
         let _ = api_listen;
         Ok(Self {
             api_listen: args.api_listen,
@@ -314,6 +363,9 @@ impl AppState {
             allow_shell: args.allow_shell,
             enable_mcp: args.enable_mcp,
             enable_ui: args.enable_ui,
+            enable_files: args.enable_files,
+            files_root,
+            max_file_bytes: args.max_file_bytes,
             exec_timeout_secs: args.exec_timeout_secs,
             max_output_bytes: args.max_output_bytes,
             proxy_connect_timeout: Duration::from_secs(args.proxy_connect_timeout_secs),

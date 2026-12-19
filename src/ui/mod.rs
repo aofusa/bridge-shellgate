@@ -50,6 +50,8 @@ async fn server_info_api(req: Request) -> Response {
         "arch": std::env::consts::ARCH,
         "allow_shell": state.allow_shell,
         "enable_mcp": state.enable_mcp,
+        "enable_files": state.enable_files,
+        "max_file_bytes": state.max_file_bytes,
         "exec_timeout_secs": state.exec_timeout_secs,
         "max_output_bytes": state.max_output_bytes,
         "proxies": {

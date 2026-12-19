@@ -203,6 +203,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
 
 <nav>
   <button type="button" class="active" data-tab="terminal">Terminal</button>
+  <button type="button" data-tab="files">Files</button>
   <button type="button" data-tab="http">HTTP Client (cURL)</button>
   <button type="button" data-tab="dns">DNS Lookup</button>
   <button type="button" data-tab="overview">Overview &amp; Snippets</button>
@@ -240,6 +241,34 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       <pre id="cmd-stdout" class="output"></pre>
       <div class="muted" style="margin:10px 0 4px">stderr</div>
       <pre id="cmd-stderr" class="output stderr"></pre>
+    </div>
+  </section>
+
+  <!-- Files Tab -->
+  <section id="tab-files" class="panel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="row" style="margin:0">
+          <h3 style="margin:0">File Transfer</h3>
+          <span id="files-status-badge" class="badge">idle</span>
+        </div>
+        <div class="row" style="margin:0">
+          <button id="btn-files-up" type="button" class="secondary">Up</button>
+          <button id="btn-files-refresh" type="button" class="secondary">Refresh</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <input id="files-path" class="grow" placeholder="Relative directory path (empty = root)" style="font-family:var(--mono)">
+        <button id="btn-files-go" type="button" class="secondary">Open</button>
+        <input id="files-mkdir-name" placeholder="New folder name" style="width:180px;font-family:var(--mono)">
+        <button id="btn-files-mkdir" type="button" class="secondary">Mkdir</button>
+      </div>
+      <div id="files-dropzone" style="border:2px dashed var(--border);border-radius:8px;padding:18px;text-align:center;margin-bottom:12px;cursor:pointer">
+        <div class="muted">Drop files here or click to select for chunked upload</div>
+        <input id="files-input" type="file" multiple style="display:none">
+        <div id="files-progress" class="muted" style="margin-top:6px;font-family:var(--mono)"></div>
+      </div>
+      <div id="files-list"></div>
     </div>
   </section>
 
@@ -391,6 +420,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       ["OS / Arch", serverInfo.os + " / " + serverInfo.arch],
       ["Version", serverInfo.version],
       ["Shell Execution", serverInfo.allow_shell ? "Enabled" : "Disabled"],
+      ["File Transfer", serverInfo.enable_files ? "Enabled (max " + serverInfo.max_file_bytes + " B)" : "Disabled"],
       ["MCP Endpoint", serverInfo.enable_mcp ? "POST /mcp" : "Disabled"],
       ["SOCKS5 Proxy", serverInfo.proxies.socks5 ? "Port " + serverInfo.proxies.socks5_port : "Disabled"],
       ["HTTP Proxy", serverInfo.proxies.http_proxy ? "Port " + serverInfo.proxies.http_proxy_port : "Disabled"],
@@ -508,6 +538,195 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       cmdAbort = null;
     }
   }
+
+  // Files
+  async function loadFiles(pathOverride) {
+    const rel = (pathOverride !== undefined ? pathOverride : $("files-path").value).trim().replace(/^\/+/, "");
+    $("files-path").value = rel;
+    const badge = $("files-status-badge");
+    badge.className = "badge warn";
+    badge.textContent = "loading...";
+    const listBox = $("files-list");
+    listBox.textContent = "";
+    try {
+      const res = await fetch("/api/v1/files?path=" + encodeURIComponent(rel), {
+        headers: { "Authorization": "Bearer " + getToken() }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        badge.className = "badge err";
+        badge.textContent = "HTTP " + res.status;
+        const msg = document.createElement("div");
+        msg.className = "muted";
+        msg.textContent = data.error || JSON.stringify(data);
+        listBox.appendChild(msg);
+        return;
+      }
+      badge.className = "badge ok";
+      badge.textContent = (data.entries || []).length + " items";
+      if (!data.entries || data.entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "muted";
+        empty.textContent = "(empty directory)";
+        listBox.appendChild(empty);
+        return;
+      }
+      for (const entry of data.entries) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.style.justifyContent = "space-between";
+        row.style.padding = "6px 8px";
+        row.style.borderBottom = "1px solid var(--border)";
+        const left = document.createElement("div");
+        left.style.fontFamily = "var(--mono)";
+        left.textContent = (entry.is_dir ? "[DIR] " : "") + entry.name + (entry.is_dir ? "" : " (" + entry.size + " B)");
+        const actions = document.createElement("div");
+        actions.className = "row";
+        actions.style.margin = "0";
+        if (entry.is_dir) {
+          const openBtn = document.createElement("button");
+          openBtn.type = "button";
+          openBtn.className = "secondary";
+          openBtn.textContent = "Open";
+          openBtn.addEventListener("click", () => loadFiles(entry.path));
+          actions.appendChild(openBtn);
+        } else {
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button";
+          dlBtn.className = "secondary";
+          dlBtn.textContent = "Download";
+          dlBtn.addEventListener("click", () => downloadFile(entry.path, entry.name));
+          actions.appendChild(dlBtn);
+        }
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => deleteFileEntry(entry.path));
+        actions.appendChild(delBtn);
+        row.append(left, actions);
+        listBox.appendChild(row);
+      }
+    } catch (e) {
+      badge.className = "badge err";
+      badge.textContent = "error";
+      listBox.textContent = e.message;
+    }
+  }
+
+  async function uploadFiles(fileList) {
+    const baseDir = $("files-path").value.trim().replace(/^\/+|\/+$/g, "");
+    const CHUNK = 1024 * 1024;
+    const prog = $("files-progress");
+    for (const file of fileList) {
+      const targetPath = baseDir ? (baseDir + "/" + file.name) : file.name;
+      let offset = 0;
+      if (file.size === 0) {
+        const res = await fetch(
+          "/api/v1/files/upload?path=" + encodeURIComponent(targetPath) + "&offset=0&truncate=true",
+          { method: "POST", headers: { "Authorization": "Bearer " + getToken() }, body: new Uint8Array(0) }
+        );
+        if (!res.ok) {
+          prog.textContent = "Upload failed (" + res.status + ")";
+          return;
+        }
+      }
+      while (offset < file.size) {
+        const slice = file.slice(offset, Math.min(offset + CHUNK, file.size));
+        const buf = await slice.arrayBuffer();
+        const url = "/api/v1/files/upload?path=" + encodeURIComponent(targetPath)
+          + "&offset=" + offset + "&truncate=" + (offset === 0 ? "true" : "false");
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + getToken(),
+            "Content-Type": "application/octet-stream"
+          },
+          body: buf
+        });
+        if (!res.ok) {
+          const err = await res.text();
+          prog.textContent = "Upload failed (" + res.status + "): " + err;
+          return;
+        }
+        offset += buf.byteLength;
+        const pct = Math.round((offset / file.size) * 100);
+        prog.textContent = "Uploading " + file.name + ": " + pct + "% (" + offset + "/" + file.size + " B)";
+      }
+      prog.textContent = "Uploaded " + file.name;
+    }
+    loadFiles();
+  }
+
+  async function downloadFile(path, name) {
+    const res = await fetch("/api/v1/files/download?path=" + encodeURIComponent(path), {
+      headers: { "Authorization": "Bearer " + getToken() }
+    });
+    if (!res.ok) {
+      $("files-progress").textContent = "Download failed (" + res.status + ")";
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function deleteFileEntry(path) {
+    if (!confirm("Delete " + path + "?")) return;
+    const res = await fetch("/api/v1/files?path=" + encodeURIComponent(path), {
+      method: "DELETE",
+      headers: { "Authorization": "Bearer " + getToken() }
+    });
+    if (!res.ok) {
+      $("files-progress").textContent = "Delete failed (" + res.status + ")";
+      return;
+    }
+    loadFiles();
+  }
+
+  $("btn-files-go").addEventListener("click", () => loadFiles());
+  $("btn-files-refresh").addEventListener("click", () => loadFiles());
+  $("btn-files-up").addEventListener("click", () => {
+    const cur = $("files-path").value.trim().replace(/^\/+|\/+$/g, "");
+    const parts = cur ? cur.split("/") : [];
+    parts.pop();
+    loadFiles(parts.join("/"));
+  });
+  $("btn-files-mkdir").addEventListener("click", async () => {
+    const name = $("files-mkdir-name").value.trim();
+    if (!name) return;
+    const baseDir = $("files-path").value.trim().replace(/^\/+|\/+$/g, "");
+    const target = baseDir ? (baseDir + "/" + name) : name;
+    const res = await fetch("/api/v1/files/mkdir", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ path: target })
+    });
+    if (res.ok) {
+      $("files-mkdir-name").value = "";
+      loadFiles();
+    } else {
+      $("files-progress").textContent = "Mkdir failed (" + res.status + ")";
+    }
+  });
+  const dz = $("files-dropzone");
+  dz.addEventListener("click", () => $("files-input").click());
+  $("files-input").addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length > 0) uploadFiles(e.target.files);
+  });
+  dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.style.borderColor = "var(--accent)"; });
+  dz.addEventListener("dragleave", () => { dz.style.borderColor = "var(--border)"; });
+  dz.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dz.style.borderColor = "var(--border)";
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
+  });
 
   // HTTP Client
   async function sendHttp() {
