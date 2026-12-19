@@ -9,7 +9,7 @@
 3. **AI エージェント向け MCP（Model Context Protocol）サーバ**
    - AI クライアントから直接、稼働サーバ上でのコマンド実行・内部 DNS 解決・内部 Web サービスへの HTTP/HTTPS リクエスト・サーバ情報取得を行えます。Streamable HTTP（`POST /mcp`）とローカル `stdio` ブリッジ（`mcp-stdio`）の両方に対応します。
 4. **内蔵 Web ダッシュボード**
-   - ブラウザで `http://<server>:8080/` を開くだけで、リモートコマンド実行・サーバ側ネットワーク経由の HTTP/HTTPS クライアント（ブラウザ版 cURL）・DNS 解決診断・接続スニペット確認を行えます。
+   - ブラウザで `http://<server>:8080/` を開くだけで、リモートコマンド実行（単発 + 永続 PTY セッション）・ファイル送受信・リアルタイム画面キャプチャ閲覧・サーバ側ネットワーク経由の HTTP/HTTPS クライアント（ブラウザ版 cURL）・DNS 解決診断・接続スニペット確認を行えます。
 
 Linux（musl 静的リンク）・macOS（Intel / Apple Silicon）・Windows の 3 OS（`x86_64` / `aarch64`）で、外部設定ファイル不要の単独バイナリとして動作します。
 
@@ -88,7 +88,9 @@ export APP_PROXY_PASS="strong-proxy-password"
 
 起動後、ブラウザで `http://<server>:8080/`（または `https://<server>:8080/`）を開き、画面右上の入力欄に `--auth-token` で指定したトークンを入力して **Connect** を押します。
 
-- **Terminal**: 稼働サーバ上でコマンドやシェルを実行し、`stdout` / `stderr`・終了コード・実行時間を確認できます（実行履歴・キャンセル対応）。
+- **Terminal**: 稼働サーバ上でコマンドやシェルを実行できます。単発実行（履歴・キャンセル対応）に加え、`--allow-shell` 有効時は切断・再接続しても作業ディレクトリや環境変数が引き継がれる **Persistent Shell Session (PTY)** も利用できます（セッション内で `tmux attach` も可能）。
+- **Files**: `--enable-files --files-root <DIR>` 有効時に、ドラッグ&ドロップによるチャンクアップロード（進捗表示付き）・ダウンロード・フォルダ作成・削除を行えます。
+- **Screen**: `--enable-screen` 有効時に、稼働サーバのデスクトップ画面を WebSocket 経由でリアルタイム閲覧できます（画質・縮小率・更新間隔の調整、単発スナップショット対応）。
 - **HTTP Client (cURL)**: 稼働サーバのネットワーク経由で内部 Web サービスへ `http://` / `https://` リクエストを送信し、ステータス・ヘッダ・ボディ（JSON 整形可）を確認できます。
 - **DNS Lookup**: 稼働サーバのネットワーク視点で内部ホスト名の名前解決結果を確認できます。
 - **Overview & Snippets**: 稼働 OS・有効プロキシの確認と、`curl --proxy` / `mcp-stdio` の接続コマンド例を表示します。
@@ -157,6 +159,10 @@ google-chrome --proxy-server="http://<server>:3128"
 - `POST /api/v1/exec`: 同期コマンド実行（`program`, `args`, `shell`, `cwd`, `env`, `timeout_secs`）。`shell: true` は `--allow-shell` 有効時のみ許可（Unix は `sh -c`、Windows は `cmd.exe /C`）。
 - `GET /api/v1/exec/ws`: WebSocket ストリーミング実行。初回テキストフレームに `ExecRequest` JSON を送信すると `stdout` / `stderr` / `exit` / `error` イベントが逐次届き、`{"type":"cancel"}` または切断でプロセスツリーごと停止します。
 - `POST /api/v1/http/request`: 稼働サーバ経由で内部 Web サービスへ `http://` / `https://` リクエストを送信（宛先 CIDR ACL 適用）。
+- `GET /api/v1/files`, `POST /api/v1/files/upload`, `GET /api/v1/files/download`, `POST /api/v1/files/mkdir`, `DELETE /api/v1/files`: `--enable-files --files-root <DIR>` 有効時のファイル転送 API（パストラバーサル・シンボリックリンク脱出防止、Range ダウンロード対応）。
+- `GET /api/v1/screen/capture`, `GET /api/v1/screen/ws`: `--enable-screen` 有効時の単発 JPEG 取得および WebSocket リアルタイム画面配信。
+- `GET/POST/DELETE /api/v1/sessions`, `GET /api/v1/sessions/ws`: `--allow-shell` 有効時の永続 PTY シェルセッション管理および双方向操作。
+- `POST /api/v1/auth/ws-ticket`: ブラウザ WebSocket 接続用の短命ワンタイムチケット発行。
 - `GET /api/v1/dns/resolve?host=<host>&port=<port>`: サーバ側名前解決診断。
 - `GET /api/v1/info`: 稼働 OS・アーキテクチャ・有効プロキシ・設定上限の取得。
 - `GET /healthz`: 認証不要のヘルスチェック（`{"status":"ok"}`）。
@@ -224,6 +230,13 @@ curl -X POST http://<server>:8080/api/v1/exec \
 | `--allow-shell` | `APP_ALLOW_SHELL` | `false` | `shell: true` 実行の許可 |
 | `--enable-mcp` | `APP_ENABLE_MCP` | `true` | `POST /mcp` の有効化 |
 | `--enable-ui` | `APP_ENABLE_UI` | `true` | Web ダッシュボード（`GET /`）の有効化 |
+| `--enable-files` | `APP_ENABLE_FILES` | `false` | ファイル転送 API（`/api/v1/files/*`）の有効化 |
+| `--files-root` | `APP_FILES_ROOT` | なし | ファイル転送の許可ルートディレクトリ（`--enable-files` 時は必須） |
+| `--max-file-bytes` | `APP_MAX_FILE_BYTES` | `104857600` | ファイル転送 1 ファイルの最大サイズ（バイト） |
+| `--enable-screen` | `APP_ENABLE_SCREEN` | `false` | 画面キャプチャ（`/api/v1/screen/*`）の有効化 |
+| `--screen-min-interval-ms` | `APP_SCREEN_MIN_INTERVAL_MS` | `200` | 連続キャプチャの最小間隔（ミリ秒） |
+| `--screen-default-quality` | `APP_SCREEN_DEFAULT_QUALITY` | `70` | 既定 JPEG 画質（1〜100） |
+| `--screen-default-scale` | `APP_SCREEN_DEFAULT_SCALE` | `75` | 既定縮小率（10〜100%） |
 | `--exec-timeout-secs` | `APP_EXEC_TIMEOUT_SECS` | `60` | コマンド実行タイムアウト上限（秒） |
 | `--max-output-bytes` | `APP_MAX_OUTPUT_BYTES` | `1048576` | 出力・HTTP ボディの最大保持バイト数 |
 
@@ -271,7 +284,8 @@ Linux ホスト上の Docker から、以下の 3 OS x 2 アーキテクチャ�
 ## セキュリティ上の注意
 
 - 本アプリはリモートからコマンドを実行できる強力なツールです。十分に長いランダムな `--auth-token` を設定し、インターネット等へ直接露出させないでください（VPN / 踏み台 / TLS 併用を推奨）。
-- `--allow-shell` は必要な場合のみ有効にしてください。
+- `--allow-shell`、`--enable-files`、`--enable-screen` はいずれも既定無効です。必要な場合のみ明示的に有効化し、`--files-root` には専用ディレクトリを指定してください。
+- 画面キャプチャを Windows で使う場合は、SSH サービス等の非対話型セッションではなく、デスクトップにログオン済みの対話型セッションから起動してください。macOS では「画面収録」権限が必要です。
 - 意図しない内部ネットワークやクラウドメタデータ IP（`169.254.169.254/32` 等）へのアクセスを防ぐため、`--allow-cidr` / `--deny-cidr` の設定を推奨します。
 
 ## ライセンス

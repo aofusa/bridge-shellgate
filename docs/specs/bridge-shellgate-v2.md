@@ -152,6 +152,13 @@
 | `--allow-shell` | `APP_ALLOW_SHELL` | `false` | リクエストの `shell: true` を許可する |
 | `--enable-mcp` | `APP_ENABLE_MCP` | `true` | `POST /mcp` エンドポイントを有効化 |
 | `--enable-ui` | `APP_ENABLE_UI` | `true` | Web ダッシュボード（`GET /`, `GET /ui`）を有効化 |
+| `--enable-files` | `APP_ENABLE_FILES` | `false` | ファイル転送 API（`/api/v1/files/*`）を有効化 |
+| `--files-root` | `APP_FILES_ROOT` | なし | ファイル転送の許可ルートディレクトリ（`--enable-files` 時は必須） |
+| `--max-file-bytes` | `APP_MAX_FILE_BYTES` | `104857600` | ファイル転送の 1 ファイル上限サイズ（バイト） |
+| `--enable-screen` | `APP_ENABLE_SCREEN` | `false` | リアルタイム画面キャプチャ（`/api/v1/screen/*`）を有効化 |
+| `--screen-min-interval-ms` | `APP_SCREEN_MIN_INTERVAL_MS` | `200` | 連続キャプチャ最小間隔（ミリ秒） |
+| `--screen-default-quality` | `APP_SCREEN_DEFAULT_QUALITY` | `70` | 既定 JPEG 画質（1〜100） |
+| `--screen-default-scale` | `APP_SCREEN_DEFAULT_SCALE` | `75` | 既定縮小率（10〜100%） |
 | `--exec-timeout-secs` | `APP_EXEC_TIMEOUT_SECS` | `60` | コマンド実行タイムアウト上限（秒） |
 | `--max-output-bytes` | `APP_MAX_OUTPUT_BYTES` | `1048576` | `stdout` / `stderr` / `proxy_http_request` ボディの最大保持バイト数 |
 | `--proxy-connect-timeout-secs` | `APP_PROXY_CONNECT_TIMEOUT_SECS` | `10` | 上流 TCP 接続タイムアウト（秒） |
