@@ -18,5 +18,5 @@
 | [F-010](features/F-010-veil-epoll-and-minimal-features.md) | 完了 | 機能 | veil-proxy の Linux epoll 採用・mimalloc 採用・最小限 feature 化によるサイズ・ビルド最適化 |
 | [F-011](features/F-011-tls-client-enhancement.md) | 完了 | 機能 | mcp-stdio およびプロキシ HTTP リクエストの HTTPS (TLS) 対応強化 |
 | [F-012](features/F-012-web-dashboard.md) | 完了 | 機能 | ブラウザから操作できる Web ダッシュボード（シェル・HTTP クライアント・DNS・ステータス） |
-| [F-013](features/F-013-ci-auto-release.md) | 進行中 | 機能 | GitHub Actions による CI およびタグ push 時の自動リリース（リリースノート・成果物添付） |
-| [F-014](features/F-014-readme-build-and-browser-guide.md) | 未着手 | 機能 | README.md への手動ビルド手順・ブラウザプロキシ設定ガイド・ダッシュボード説明の追記 |
+| [F-013](features/F-013-ci-auto-release.md) | 完了 | 機能 | GitHub Actions による CI およびタグ push 時の自動リリース（リリースノート・成果物添付） |
+| [F-014](features/F-014-readme-build-and-browser-guide.md) | 進行中 | 機能 | README.md への手動ビルド手順・ブラウザプロキシ設定ガイド・ダッシュボード説明の追記 |

@@ -1,0 +1,198 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "リリース対象のタグ（例: v0.1.0）。push 済みのタグを指定"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: verify tag and release notes
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - id: v
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          CARGO_VERSION="$(awk -F'"' '/^version =/{print $2; exit}' Cargo.toml)"
+          if [ "$VERSION" != "$CARGO_VERSION" ]; then
+            echo "::error::Tag version ($VERSION) does not match Cargo.toml version ($CARGO_VERSION)"
+            exit 1
+          fi
+          NOTES="docs/releases/${TAG}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::Release notes file not found: $NOTES"
+            exit 1
+          fi
+          PRERELEASE="false"
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE="true"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: clippy & test
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  dist:
+    name: build ${{ matrix.name }}
+    needs: [verify, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x86_64-unknown-linux-musl
+            dockerfile: docker/Dockerfile.linux-musl
+            rust_target: x86_64-unknown-linux-musl
+            bin_name: bridge-shellgate
+            archive: tar.gz
+          - name: aarch64-unknown-linux-musl
+            dockerfile: docker/Dockerfile.linux-musl.aarch64
+            rust_target: aarch64-unknown-linux-musl
+            bin_name: bridge-shellgate
+            archive: tar.gz
+          - name: x86_64-pc-windows-msvc
+            dockerfile: docker/Dockerfile.windows
+            rust_target: x86_64-pc-windows-msvc
+            bin_name: bridge-shellgate.exe
+            archive: zip
+          - name: aarch64-pc-windows-msvc
+            dockerfile: docker/Dockerfile.windows
+            rust_target: aarch64-pc-windows-msvc
+            bin_name: bridge-shellgate.exe
+            archive: zip
+          - name: universal2-apple-darwin
+            dockerfile: docker/Dockerfile.macos
+            rust_target: universal2-apple-darwin
+            bin_name: bridge-shellgate
+            archive: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
+      - uses: docker/setup-buildx-action@v3
+      - name: build artifact image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: artifact
+          build-args: |
+            RUST_TARGET=${{ matrix.rust_target }}
+          load: true
+          tags: bsg-${{ matrix.name }}:release
+          cache-from: type=gha,scope=bsg-${{ matrix.name }}
+          cache-to: type=gha,scope=bsg-${{ matrix.name }},mode=max
+      - name: package archive
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          TARGET: ${{ matrix.name }}
+          BIN_NAME: ${{ matrix.bin_name }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          set -euo pipefail
+          STAGE="bridge-shellgate-${TAG}-${TARGET}"
+          mkdir -p "dist/${STAGE}"
+          cid="$(docker create "bsg-${TARGET}:release")"
+          docker cp "${cid}:/${BIN_NAME}" "dist/${STAGE}/${BIN_NAME}"
+          docker rm "$cid"
+          chmod +x "dist/${STAGE}/${BIN_NAME}" || true
+          cp README.md LICENSE-APACHE LICENSE-MIT "dist/${STAGE}/"
+          mkdir -p out
+          if [ "$ARCHIVE" = "zip" ]; then
+            (cd dist && zip -r "../out/${STAGE}.zip" "${STAGE}")
+          else
+            tar -C dist -czf "out/${STAGE}.tar.gz" "${STAGE}"
+          fi
+          ls -lh out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.name }}
+          path: out/*
+          retention-days: 7
+
+  release:
+    name: publish GitHub Release
+    needs: [verify, dist]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: assets
+          merge-multiple: true
+      - name: generate SHA256SUMS and release notes
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          (cd assets && sha256sum -- * > SHA256SUMS)
+          cat "docs/releases/${TAG}.md" > notes.md
+          {
+            echo ""
+            echo "## チェックサム (SHA256SUMS)"
+            echo ""
+            echo '```text'
+            cat assets/SHA256SUMS
+            echo '```'
+          } >> notes.md
+      - name: create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          EXTRA_FLAGS=()
+          if [ "$PRERELEASE" = "true" ]; then
+            EXTRA_FLAGS+=(--prerelease)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "bridge-shellgate ${TAG}" --notes-file notes.md "${EXTRA_FLAGS[@]}"
+            gh release upload "$TAG" assets/* --clobber
+          else
+            gh release create "$TAG" assets/* --title "bridge-shellgate ${TAG}" --notes-file notes.md "${EXTRA_FLAGS[@]}"
+          fi

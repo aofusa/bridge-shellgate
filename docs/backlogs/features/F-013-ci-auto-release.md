@@ -1,6 +1,6 @@
 # F-013 GitHub Actions CI およびタグ push 時の自動リリース
 
-- 状態: 進行中
+- 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 
 ## やること
