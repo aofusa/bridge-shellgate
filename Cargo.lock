@@ -224,10 +224,13 @@ dependencies = [
  "ipnet",
  "libc",
  "mimalloc",
+ "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "subtle",
  "veil-proxy",
+ "webpki-roots",
 ]
 
 [[package]]

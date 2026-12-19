@@ -2,7 +2,7 @@
 //! 標準入力の JSON-RPC 2.0 行をリモート `/mcp` へ HTTP POST 中継し、応答を標準出力へ返す。
 
 use crate::config::McpStdioArgs;
-use crate::mcp::http_client::sync_http_post;
+use crate::mcp::http_client::{sync_http_post, TlsOptions};
 use std::io::{self, BufRead, Write};
 use std::time::Duration;
 
@@ -13,6 +13,10 @@ pub fn run(args: McpStdioArgs) -> Result<(), String> {
     if args.token.is_empty() {
         return Err("--token (または APP_AUTH_TOKEN) は必須です".into());
     }
+    let tls = TlsOptions {
+        ca_cert_path: args.ca_cert,
+        insecure: args.insecure,
+    };
     let stdin = io::stdin();
     let stdout = io::stdout();
     run_bridge(
@@ -21,6 +25,7 @@ pub fn run(args: McpStdioArgs) -> Result<(), String> {
         &args.url,
         &args.token,
         Duration::from_secs(args.timeout_secs.max(1)),
+        &tls,
     )
 }
 
@@ -30,6 +35,7 @@ pub(crate) fn run_bridge<R: BufRead, W: Write>(
     url: &str,
     token: &str,
     timeout: Duration,
+    tls: &TlsOptions,
 ) -> Result<(), String> {
     for line in reader.lines() {
         let line = line.map_err(|err| format!("failed to read stdin: {err}"))?;
@@ -41,7 +47,7 @@ pub(crate) fn run_bridge<R: BufRead, W: Write>(
             .ok()
             .and_then(|v| v.get("id").cloned());
 
-        match sync_http_post(url, token, trimmed, timeout) {
+        match sync_http_post(url, token, trimmed, timeout, tls) {
             Ok((202, _)) => {
                 // 通知（notifications/* 等）に対する 202 Accepted は stdout へ出さない。
             }
@@ -133,6 +139,7 @@ mod tests {
             &format!("http://{addr}/mcp"),
             "tok123",
             Duration::from_secs(5),
+            &TlsOptions::default(),
         )
         .unwrap();
         server.join().unwrap();

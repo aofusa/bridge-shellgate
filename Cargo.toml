@@ -27,6 +27,9 @@ ftlog = "0.2"
 ipnet = "2"
 subtle = "2"
 base64 = "0.22"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+webpki-roots = "1"
 
 # Linux では Docker の既定 seccomp 等でも動作するよう epoll ランタイムを使用する。
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,6 +1,6 @@
 # F-011 mcp-stdio およびプロキシ HTTP リクエストの HTTPS (TLS) 対応強化
 
-- 状態: 進行中
+- 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 
 ## やること

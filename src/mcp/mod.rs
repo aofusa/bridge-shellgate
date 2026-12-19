@@ -187,15 +187,16 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "proxy_http_request",
-            "description": "Send an HTTP/1.1 request from the bridge-shellgate host to an internal web service (subject to server DNS and egress ACL).",
+            "description": "Send an HTTP/HTTPS request from the bridge-shellgate host to an internal web service (subject to server DNS and egress ACL).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "url": { "type": "string", "description": "Absolute http:// URL reachable from the server." },
+                    "url": { "type": "string", "description": "Absolute http:// or https:// URL reachable from the server." },
                     "method": { "type": "string", "description": "HTTP method (default: GET)." },
                     "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional HTTP headers." },
                     "body": { "type": "string", "description": "Optional request body." },
-                    "timeout_secs": { "type": "integer", "minimum": 1, "description": "Request timeout in seconds (clamped to server limit)." }
+                    "timeout_secs": { "type": "integer", "minimum": 1, "description": "Request timeout in seconds (clamped to server limit)." },
+                    "insecure_tls": { "type": "boolean", "description": "Skip TLS certificate verification for self-signed internal HTTPS services (default: false)." }
                 },
                 "required": ["url"]
             }
@@ -225,6 +226,8 @@ struct ProxyHttpArgs {
     body: Option<String>,
     #[serde(default)]
     timeout_secs: Option<u64>,
+    #[serde(default)]
+    insecure_tls: bool,
 }
 
 fn default_http_method() -> String {
@@ -309,6 +312,7 @@ async fn call_tool(name: &str, arguments: Value, state: &AppState) -> Value {
                 connect_timeout: state.proxy_connect_timeout,
                 total_timeout,
                 max_body_bytes: state.max_output_bytes,
+                insecure_tls: args.insecure_tls,
             };
             match veil::tokio::task::spawn_blocking(move || send_proxy_http_request_blocking(req))
                 .await

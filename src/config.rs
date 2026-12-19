@@ -15,7 +15,7 @@ pub enum Command {
 /// `mcp-stdio` サブコマンドの引数。
 #[derive(Debug, Clone, Args)]
 pub struct McpStdioArgs {
-    /// 接続先リモートサーバの /mcp URL（例: http://127.0.0.1:8080/mcp）。
+    /// 接続先リモートサーバの /mcp URL（例: http://127.0.0.1:8080/mcp または https://...）。
     #[arg(long, env = "APP_MCP_URL")]
     pub url: String,
 
@@ -26,6 +26,21 @@ pub struct McpStdioArgs {
     /// 1 リクエストあたりの HTTP タイムアウト（秒）。
     #[arg(long, env = "APP_MCP_TIMEOUT_SECS", default_value_t = 65)]
     pub timeout_secs: u64,
+
+    /// 自己署名・社内 CA の PEM 証明書ファイルパス（https:// 接続時）。
+    #[arg(long, env = "APP_MCP_CA_CERT")]
+    pub ca_cert: Option<String>,
+
+    /// TLS 証明書検証をスキップする（開発・検証用）。
+    #[arg(
+        long,
+        env = "APP_MCP_INSECURE",
+        default_value_t = false,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        default_missing_value = "true"
+    )]
+    pub insecure: bool,
 }
 
 /// 起動引数。環境変数は仕様の `APP_*`。
