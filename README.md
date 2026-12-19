@@ -88,7 +88,7 @@ export APP_PROXY_PASS="strong-proxy-password"
 
 起動後、ブラウザで `http://<server>:8080/`（または `https://<server>:8080/`）を開き、画面右上の入力欄に `--auth-token` で指定したトークンを入力して **Connect** を押します。
 
-- **Terminal**: 稼働サーバ上でコマンドやシェルを実行できます。単発実行（履歴・キャンセル対応）に加え、`--allow-shell` 有効時は切断・再接続しても作業ディレクトリや環境変数が引き継がれる **Persistent Shell Session (PTY)** も利用できます（セッション内で `tmux attach` も可能）。
+- **Terminal**: 稼働サーバ上でコマンドやシェルを実行できます。単発実行（履歴・キャンセル対応）に加え、`--allow-shell` 有効時は切断・再接続しても作業ディレクトリや環境変数が引き継がれる **Persistent Shell Session (PTY)** を利用できます（端末エミュレータを内蔵しており、`vim` や `tmux attach` 等のフルスクリーン TUI 操作・自動リサイズ・補助キー `Ctrl+C` / `Ctrl+B` / `Esc` / `Tab` に対応）。
 - **Files**: `--enable-files --files-root <DIR>` 有効時に、ドラッグ&ドロップによるチャンクアップロード（進捗表示付き）・ダウンロード・フォルダ作成・削除を行えます。
 - **Screen**: `--enable-screen` 有効時に、稼働サーバのデスクトップ画面を WebSocket 経由でリアルタイム閲覧できます（画質・縮小率・更新間隔の調整、単発スナップショット対応）。
 - **HTTP Client (cURL)**: 稼働サーバのネットワーク経由で内部 Web サービスへ `http://` / `https://` リクエストを送信し、ステータス・ヘッダ・ボディ（JSON 整形可）を確認できます。
@@ -162,6 +162,13 @@ google-chrome --proxy-server="http://<server>:3128"
 - `GET /api/v1/files`, `POST /api/v1/files/upload`, `GET /api/v1/files/download`, `POST /api/v1/files/mkdir`, `DELETE /api/v1/files`: `--enable-files --files-root <DIR>` 有効時のファイル転送 API（パストラバーサル・シンボリックリンク脱出防止、Range ダウンロード対応）。
 - `GET /api/v1/screen/capture`, `GET /api/v1/screen/ws`: `--enable-screen` 有効時の単発 JPEG 取得および WebSocket リアルタイム画面配信。
 - `GET/POST/DELETE /api/v1/sessions`, `GET /api/v1/sessions/ws`: `--allow-shell` 有効時の永続 PTY シェルセッション管理および双方向操作。
+  - ローカルのシェル端末から直接接続したい場合は、同じバイナリの `attach` サブコマンドを利用できます（`Ctrl+]` でデタッチ、リモート側のセッションは生存継続）。
+    ```bash
+    # 新規セッションを作成して接続
+    ./bridge-shellgate attach --url http://<server>:8080 --token "your-secret-token" --name work1
+    # 既存セッションへ再接続
+    ./bridge-shellgate attach --url http://<server>:8080 --token "your-secret-token" --id work1
+    ```
 - `POST /api/v1/auth/ws-ticket`: ブラウザ WebSocket 接続用の短命ワンタイムチケット発行。
 - `GET /api/v1/dns/resolve?host=<host>&port=<port>`: サーバ側名前解決診断。
 - `GET /api/v1/info`: 稼働 OS・アーキテクチャ・有効プロキシ・設定上限の取得。
