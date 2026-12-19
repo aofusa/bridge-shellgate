@@ -10,6 +10,9 @@ use crate::config::{AppState, CliArgs, Command};
 use clap::Parser;
 use veil::api::App;
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     let args = CliArgs::parse();
     if let Some(Command::McpStdio(stdio_args)) = args.command {
@@ -80,10 +83,7 @@ fn startup_banner(state: &AppState) -> String {
 
 fn build_config(state: &AppState) -> Result<veil::api::Config, String> {
     // 作業ディレクトリの config.toml は読まない。値は固定なので、配布バイナリ単体で同じ設定になる。
-    let mut builder = veil::api::Config::new()
-        .builder()
-        .log_level("info")
-        .openapi_enabled(false);
+    let mut builder = veil::api::Config::new().builder().log_level("info");
     if let (Some(cert), Some(key)) = (&state.tls_cert, &state.tls_key) {
         builder = builder.listen(&state.api_listen).tls(cert, key);
     } else {
