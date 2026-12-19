@@ -177,6 +177,29 @@ pub struct CliArgs {
     #[arg(long, env = "APP_MAX_FILE_BYTES", default_value_t = 104_857_600)]
     pub max_file_bytes: u64,
 
+    /// 画面キャプチャ機能（`/api/v1/screen/*`）を有効にする（既定無効）。
+    #[arg(
+        long,
+        env = "APP_ENABLE_SCREEN",
+        default_value_t = false,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        default_missing_value = "true"
+    )]
+    pub enable_screen: bool,
+
+    /// 画面キャプチャ連続取得の最小間隔（ミリ秒）。
+    #[arg(long, env = "APP_SCREEN_MIN_INTERVAL_MS", default_value_t = 200)]
+    pub screen_min_interval_ms: u64,
+
+    /// 画面キャプチャの既定 JPEG 画質（1〜100）。
+    #[arg(long, env = "APP_SCREEN_DEFAULT_QUALITY", default_value_t = 70)]
+    pub screen_default_quality: u8,
+
+    /// 画面キャプチャの既定縮小率（10〜100%）。
+    #[arg(long, env = "APP_SCREEN_DEFAULT_SCALE", default_value_t = 75)]
+    pub screen_default_scale: u8,
+
     /// コマンド実行タイムアウトの上限（秒）。
     #[arg(long, env = "APP_EXEC_TIMEOUT_SECS", default_value_t = 60)]
     pub exec_timeout_secs: u64,
@@ -258,6 +281,10 @@ pub struct AppState {
     pub enable_files: bool,
     pub files_root: Option<PathBuf>,
     pub max_file_bytes: u64,
+    pub enable_screen: bool,
+    pub screen_min_interval_ms: u64,
+    pub screen_default_quality: u8,
+    pub screen_default_scale: u8,
     pub exec_timeout_secs: u64,
     pub max_output_bytes: usize,
     pub proxy_connect_timeout: Duration,
@@ -366,6 +393,10 @@ impl AppState {
             enable_files: args.enable_files,
             files_root,
             max_file_bytes: args.max_file_bytes,
+            enable_screen: args.enable_screen,
+            screen_min_interval_ms: args.screen_min_interval_ms.max(50),
+            screen_default_quality: args.screen_default_quality.clamp(1, 100),
+            screen_default_scale: args.screen_default_scale.clamp(10, 100),
             exec_timeout_secs: args.exec_timeout_secs,
             max_output_bytes: args.max_output_bytes,
             proxy_connect_timeout: Duration::from_secs(args.proxy_connect_timeout_secs),

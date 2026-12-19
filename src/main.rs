@@ -6,6 +6,7 @@ mod exec;
 mod files;
 mod mcp;
 mod proxy;
+mod screen;
 mod ui;
 
 use crate::config::{AppState, CliArgs, Command};
@@ -85,6 +86,9 @@ fn startup_banner(state: &AppState) -> String {
     }
     if state.enable_files {
         parts.push("files=on".into());
+    }
+    if state.enable_screen {
+        parts.push("screen=on".into());
     }
     format!("bridge-shellgate {}", parts.join(" "))
 }

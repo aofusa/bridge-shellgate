@@ -204,6 +204,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
 <nav>
   <button type="button" class="active" data-tab="terminal">Terminal</button>
   <button type="button" data-tab="files">Files</button>
+  <button type="button" data-tab="screen">Screen</button>
   <button type="button" data-tab="http">HTTP Client (cURL)</button>
   <button type="button" data-tab="dns">DNS Lookup</button>
   <button type="button" data-tab="overview">Overview &amp; Snippets</button>
@@ -269,6 +270,33 @@ h3 { margin: 0 0 10px; font-size: 15px; }
         <div id="files-progress" class="muted" style="margin-top:6px;font-family:var(--mono)"></div>
       </div>
       <div id="files-list"></div>
+    </div>
+  </section>
+
+  <!-- Screen Tab -->
+  <section id="tab-screen" class="panel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="row" style="margin:0">
+          <h3 style="margin:0">Realtime Screen Capture</h3>
+          <span id="screen-badge" class="badge">stopped</span>
+        </div>
+        <div class="row" style="margin:0">
+          <button id="btn-screen-start" type="button">Start Stream</button>
+          <button id="btn-screen-stop" type="button" class="danger" disabled>Stop</button>
+          <button id="btn-screen-snap" type="button" class="secondary">Snapshot</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="inline">Quality <input id="screen-quality" type="range" min="20" max="95" value="70"><span id="screen-quality-val">70</span></label>
+        <label class="inline">Scale <input id="screen-scale" type="range" min="25" max="100" value="75"><span id="screen-scale-val">75%</span></label>
+        <label class="inline">Interval(ms) <input id="screen-interval" type="number" min="100" max="5000" value="250" style="width:90px"></label>
+      </div>
+      <div id="screen-error" class="muted" style="color:#fca5a5;margin-bottom:8px"></div>
+      <div style="background:#0a0e13;border:1px solid var(--border);border-radius:6px;padding:8px;text-align:center;min-height:240px">
+        <img id="screen-img" alt="Desktop capture" style="max-width:100%;height:auto;display:none;margin:0 auto;border-radius:4px">
+        <div id="screen-placeholder" class="muted" style="padding:80px 0">Click "Start Stream" or "Snapshot" to view the remote desktop.</div>
+      </div>
     </div>
   </section>
 
@@ -421,6 +449,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       ["Version", serverInfo.version],
       ["Shell Execution", serverInfo.allow_shell ? "Enabled" : "Disabled"],
       ["File Transfer", serverInfo.enable_files ? "Enabled (max " + serverInfo.max_file_bytes + " B)" : "Disabled"],
+      ["Screen Capture", serverInfo.enable_screen ? "Enabled (min " + serverInfo.screen_min_interval_ms + "ms)" : "Disabled"],
       ["MCP Endpoint", serverInfo.enable_mcp ? "POST /mcp" : "Disabled"],
       ["SOCKS5 Proxy", serverInfo.proxies.socks5 ? "Port " + serverInfo.proxies.socks5_port : "Disabled"],
       ["HTTP Proxy", serverInfo.proxies.http_proxy ? "Port " + serverInfo.proxies.http_proxy_port : "Disabled"],
@@ -727,6 +756,139 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     dz.style.borderColor = "var(--border)";
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
   });
+
+  // Screen Capture (WebSocket binary stream + Snapshot)
+  let screenWs = null;
+  let screenObjUrl = null;
+  let screenFrameCount = 0;
+  let screenFpsStart = Date.now();
+
+  async function issueWsTicket() {
+    const res = await fetch("/api/v1/auth/ws-ticket", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + getToken() }
+    });
+    if (!res.ok) throw new Error("WS ticket failed (" + res.status + ")");
+    const data = await res.json();
+    return data.ticket;
+  }
+
+  function showScreenBlob(blob) {
+    const img = $("screen-img");
+    const nextUrl = URL.createObjectURL(blob);
+    img.onload = () => {
+      if (screenObjUrl) URL.revokeObjectURL(screenObjUrl);
+      screenObjUrl = nextUrl;
+      if (screenWs && screenWs.readyState === WebSocket.OPEN) {
+        screenWs.send(JSON.stringify({ type: "next" }));
+      }
+    };
+    img.src = nextUrl;
+    img.style.display = "block";
+    $("screen-placeholder").style.display = "none";
+  }
+
+  function stopScreenStream() {
+    if (screenWs) {
+      screenWs.close();
+      screenWs = null;
+    }
+    $("btn-screen-start").disabled = false;
+    $("btn-screen-stop").disabled = true;
+    $("screen-badge").className = "badge";
+    $("screen-badge").textContent = "stopped";
+  }
+
+  async function startScreenStream() {
+    stopScreenStream();
+    $("screen-error").textContent = "";
+    try {
+      const ticket = await issueWsTicket();
+      const q = $("screen-quality").value;
+      const s = $("screen-scale").value;
+      const iv = $("screen-interval").value;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = proto + "//" + location.host + "/api/v1/screen/ws?ticket=" + encodeURIComponent(ticket)
+        + "&quality=" + q + "&scale=" + s + "&interval_ms=" + iv;
+      screenWs = new WebSocket(wsUrl);
+      screenWs.binaryType = "blob";
+      screenFrameCount = 0;
+      screenFpsStart = Date.now();
+      $("btn-screen-start").disabled = true;
+      $("btn-screen-stop").disabled = false;
+      $("screen-badge").className = "badge warn";
+      $("screen-badge").textContent = "connecting...";
+
+      screenWs.onopen = () => {
+        $("screen-badge").className = "badge ok";
+        $("screen-badge").textContent = "streaming";
+      };
+      screenWs.onmessage = (ev) => {
+        if (ev.data instanceof Blob) {
+          screenFrameCount++;
+          const sec = Math.max(0.1, (Date.now() - screenFpsStart) / 1000);
+          const fps = (screenFrameCount / sec).toFixed(1);
+          const kb = (ev.data.size / 1024).toFixed(1);
+          $("screen-badge").textContent = "streaming | " + fps + " fps | " + kb + " KB";
+          $("screen-error").textContent = "";
+          showScreenBlob(ev.data);
+        } else if (typeof ev.data === "string") {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "unchanged") {
+              if (screenWs && screenWs.readyState === WebSocket.OPEN) {
+                screenWs.send(JSON.stringify({ type: "next" }));
+              }
+            } else if (msg.type === "error") {
+              $("screen-error").textContent = msg.message;
+              setTimeout(() => {
+                if (screenWs && screenWs.readyState === WebSocket.OPEN) {
+                  screenWs.send(JSON.stringify({ type: "next" }));
+                }
+              }, 1000);
+            }
+          } catch {}
+        }
+      };
+      screenWs.onerror = () => { $("screen-error").textContent = "WebSocket error"; };
+      screenWs.onclose = () => { stopScreenStream(); };
+    } catch (e) {
+      $("screen-error").textContent = e.message;
+      stopScreenStream();
+    }
+  }
+
+  function pushScreenConfig() {
+    $("screen-quality-val").textContent = $("screen-quality").value;
+    $("screen-scale-val").textContent = $("screen-scale").value + "%";
+    if (screenWs && screenWs.readyState === WebSocket.OPEN) {
+      screenWs.send(JSON.stringify({
+        type: "config",
+        quality: parseInt($("screen-quality").value, 10),
+        scale: parseInt($("screen-scale").value, 10),
+        interval_ms: parseInt($("screen-interval").value, 10) || 250
+      }));
+    }
+  }
+
+  $("btn-screen-start").addEventListener("click", startScreenStream);
+  $("btn-screen-stop").addEventListener("click", stopScreenStream);
+  $("btn-screen-snap").addEventListener("click", async () => {
+    $("screen-error").textContent = "";
+    const q = $("screen-quality").value;
+    const s = $("screen-scale").value;
+    const res = await fetch("/api/v1/screen/capture?quality=" + q + "&scale=" + s, {
+      headers: { "Authorization": "Bearer " + getToken() }
+    });
+    if (!res.ok) {
+      $("screen-error").textContent = "Snapshot failed (" + res.status + "): " + (await res.text());
+      return;
+    }
+    showScreenBlob(await res.blob());
+  });
+  $("screen-quality").addEventListener("input", pushScreenConfig);
+  $("screen-scale").addEventListener("input", pushScreenConfig);
+  $("screen-interval").addEventListener("change", pushScreenConfig);
 
   // HTTP Client
   async function sendHttp() {

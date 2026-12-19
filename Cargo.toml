@@ -30,10 +30,16 @@ base64 = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-pki-types = { version = "1", features = ["std"] }
 webpki-roots = "1"
+jpeg-encoder = "0.6"
 
 # Linux では Docker の既定 seccomp 等でも動作するよう epoll ランタイムを使用する。
 [target.'cfg(target_os = "linux")'.dependencies]
 veil-proxy = { version = "0.11.0", default-features = false, features = ["epoll"] }
+x11rb = "0.13"
+
+# Windows 画面キャプチャ（Win32 GDI、追加 DLL なし）
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
 
 # プロセスグループへの SIGKILL（タイムアウト・キャンセル時に孫プロセスを残さない）
 [target.'cfg(unix)'.dependencies]

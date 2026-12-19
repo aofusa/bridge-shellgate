@@ -1,6 +1,6 @@
 //! Web ダッシュボード（`GET /`, `GET /ui`）および関連 API（`GET /api/v1/info`, `POST /api/v1/http/request`）。
 
-use crate::auth::require_bearer;
+use crate::auth::{issue_ws_ticket, require_bearer};
 use crate::config::AppState;
 use crate::exec::json_error;
 use crate::mcp::http_client::{send_proxy_http_request_blocking, ProxyHttpRequest};
@@ -35,6 +35,20 @@ fn serve_dashboard(req: &Request) -> Response {
         .with_header("referrer-policy", "no-referrer")
 }
 
+#[veil::route(path = "/api/v1/auth/ws-ticket", method = "POST")]
+async fn ws_ticket_api(req: Request) -> Response {
+    let Some(state) = req.state::<AppState>() else {
+        return json_error(500, "server state is not initialized");
+    };
+    if let Err(response) = require_bearer(&req, &state.auth_token) {
+        return response;
+    }
+    Response::json(&json!({
+        "ticket": issue_ws_ticket(),
+        "expires_in_secs": 30,
+    }))
+}
+
 #[veil::route(path = "/api/v1/info", method = "GET")]
 async fn server_info_api(req: Request) -> Response {
     let Some(state) = req.state::<AppState>() else {
@@ -52,6 +66,8 @@ async fn server_info_api(req: Request) -> Response {
         "enable_mcp": state.enable_mcp,
         "enable_files": state.enable_files,
         "max_file_bytes": state.max_file_bytes,
+        "enable_screen": state.enable_screen,
+        "screen_min_interval_ms": state.screen_min_interval_ms,
         "exec_timeout_secs": state.exec_timeout_secs,
         "max_output_bytes": state.max_output_bytes,
         "proxies": {
