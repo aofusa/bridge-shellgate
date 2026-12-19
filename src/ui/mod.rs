@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 use veil::api::{Request, Response};
 
 const DASHBOARD_HTML: &str = include_str!("dashboard.html");
+const XTERM_JS: &str = include_str!("vendor/xterm/xterm.js");
+const XTERM_CSS: &str = include_str!("vendor/xterm/xterm.css");
+const XTERM_FIT_JS: &str = include_str!("vendor/xterm/addon-fit.js");
 
 #[veil::route(path = "/", method = "GET")]
 async fn dashboard_root(req: Request) -> Response {
@@ -20,6 +23,34 @@ async fn dashboard_root(req: Request) -> Response {
 #[veil::route(path = "/ui", method = "GET")]
 async fn dashboard_ui(req: Request) -> Response {
     serve_dashboard(&req)
+}
+
+#[veil::route(path = "/ui/xterm.js", method = "GET")]
+async fn dashboard_xterm_js(req: Request) -> Response {
+    serve_ui_asset(&req, XTERM_JS, "application/javascript; charset=utf-8")
+}
+
+#[veil::route(path = "/ui/xterm.css", method = "GET")]
+async fn dashboard_xterm_css(req: Request) -> Response {
+    serve_ui_asset(&req, XTERM_CSS, "text/css; charset=utf-8")
+}
+
+#[veil::route(path = "/ui/addon-fit.js", method = "GET")]
+async fn dashboard_xterm_fit_js(req: Request) -> Response {
+    serve_ui_asset(&req, XTERM_FIT_JS, "application/javascript; charset=utf-8")
+}
+
+fn serve_ui_asset(req: &Request, body: &'static str, content_type: &'static str) -> Response {
+    let Some(state) = req.state::<AppState>() else {
+        return json_error(500, "server state is not initialized");
+    };
+    if !state.enable_ui {
+        return json_error(404, "ui is disabled");
+    }
+    Response::text(body)
+        .with_header("content-type", content_type)
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("cache-control", "public, max-age=86400")
 }
 
 fn serve_dashboard(req: &Request) -> Response {
@@ -180,10 +211,13 @@ mod tests {
             .into_test_client()
             .expect("test client");
 
-        // 1. ダッシュボード HTML が返ること
+        // 1. ダッシュボード HTML および同梱 xterm 資産が返ること
         let page = api.call(Request::new("GET", "/", vec![], ""));
         assert_eq!(page.status, 200);
         assert!(page.text().contains("bridge-shellgate"));
+        assert_eq!(api.call(Request::new("GET", "/ui/xterm.js", vec![], "")).status, 200);
+        assert_eq!(api.call(Request::new("GET", "/ui/xterm.css", vec![], "")).status, 200);
+        assert_eq!(api.call(Request::new("GET", "/ui/addon-fit.js", vec![], "")).status, 200);
 
         // 2. /api/v1/info は未認証 401、認証あり 200
         let unauth = api.call(Request::new("GET", "/api/v1/info", vec![], ""));

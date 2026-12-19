@@ -1,6 +1,6 @@
 # F-019 Web ダッシュボード PTY UX 改善（初回自動ロード・ANSI/OSC 対応・TUI 端末エミュレーション）
 
-- 状態: 未着手
+- 状態: 完了
 - 一覧: [backlog.md](../backlog.md)
 
 ## 背景と課題

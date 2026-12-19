@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bridge-shellgate Dashboard</title>
+<link rel="stylesheet" href="/ui/xterm.css">
 <style>
 :root {
   --bg: #0f1419;
@@ -262,11 +263,14 @@ h3 { margin: 0 0 10px; font-size: 15px; }
         <button id="btn-pty-disconnect" type="button" class="secondary" disabled>Disconnect</button>
         <button id="btn-pty-kill" type="button" class="danger">Kill</button>
       </div>
-      <pre id="pty-output" class="output" style="min-height:180px;max-height:360px;margin-bottom:10px"></pre>
+      <div id="pty-term-wrap" style="background:#0a0e13;border:1px solid var(--border);border-radius:6px;padding:6px;height:360px;overflow:hidden;margin-bottom:10px"></div>
       <div class="row" style="margin-bottom:0">
-        <input id="pty-input" class="grow" placeholder="Type command and press Enter (state persists across reconnects)" style="font-family:var(--mono)">
+        <input id="pty-input" class="grow" placeholder="Quick line input (or click terminal above to type directly; vim/tmux supported)" style="font-family:var(--mono)">
         <button id="btn-pty-send" type="button">Send</button>
-        <button id="btn-pty-ctrlc" type="button" class="secondary">Ctrl+C</button>
+        <button id="btn-pty-ctrlc" type="button" class="secondary" title="Send Ctrl+C">Ctrl+C</button>
+        <button id="btn-pty-ctrlb" type="button" class="secondary" title="Send tmux prefix Ctrl+B">Ctrl+B</button>
+        <button id="btn-pty-esc" type="button" class="secondary" title="Send Esc">Esc</button>
+        <button id="btn-pty-tab" type="button" class="secondary" title="Send Tab">Tab</button>
         <button id="btn-pty-clear" type="button" class="secondary">Clear</button>
       </div>
     </div>
@@ -405,12 +409,15 @@ h3 { margin: 0 0 10px; font-size: 15px; }
   </section>
 </main>
 
+<script src="/ui/xterm.js"></script>
+<script src="/ui/addon-fit.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   const TOKEN_KEY = "bsg_token";
   let serverInfo = null;
   let cmdAbort = null;
+  let filesAutoLoaded = false;
   const historyList = [];
 
   // Tabs
@@ -420,6 +427,13 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       $("tab-" + btn.dataset.tab).classList.add("active");
+      if (btn.dataset.tab === "files" && !filesAutoLoaded && serverInfo && serverInfo.enable_files) {
+        filesAutoLoaded = true;
+        loadFiles();
+      }
+      if (btn.dataset.tab === "terminal") {
+        fitPtyTerminal();
+      }
     });
   });
 
@@ -460,6 +474,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       osb.textContent = serverInfo.os + "/" + serverInfo.arch + " v" + serverInfo.version;
       if (serverInfo.allow_shell) {
         $("cmd-shell").checked = true;
+        refreshPtySessions();
       }
       renderOverview();
     } catch (e) {
@@ -784,11 +799,87 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
   });
 
-  // Persistent PTY Session
+  // Persistent PTY Session (xterm.js + FitAddon)
   let ptyWs = null;
+  let ptyTerm = null;
+  let ptyFit = null;
 
   function stripAnsi(str) {
-    return str.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\x1b\][^\x07]*\x07/g, "");
+    return str
+      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+      .replace(/\x1b[@-Z\\-_]/g, "")
+      .replace(/\r(?!\n)/g, "");
+  }
+
+  function ensurePtyTerminal() {
+    if (ptyTerm) return;
+    const wrap = $("pty-term-wrap");
+    if (window.Terminal) {
+      ptyTerm = new window.Terminal({
+        cursorBlink: true,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+        fontSize: 13,
+        theme: {
+          background: "#0a0e13",
+          foreground: "#e6edf3",
+          cursor: "#3b82f6"
+        }
+      });
+      if (window.FitAddon && window.FitAddon.FitAddon) {
+        ptyFit = new window.FitAddon.FitAddon();
+        ptyTerm.loadAddon(ptyFit);
+      }
+      ptyTerm.open(wrap);
+      fitPtyTerminal();
+      ptyTerm.onData((data) => {
+        if (ptyWs && ptyWs.readyState === WebSocket.OPEN) {
+          ptyWs.send(JSON.stringify({ type: "input", data }));
+        }
+      });
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => fitPtyTerminal()).observe(wrap);
+      }
+    } else {
+      const pre = document.createElement("pre");
+      pre.id = "pty-fallback-pre";
+      pre.className = "output";
+      pre.style.height = "100%";
+      wrap.appendChild(pre);
+    }
+  }
+
+  function fitPtyTerminal() {
+    if (ptyFit && ptyTerm) {
+      try {
+        ptyFit.fit();
+        if (ptyWs && ptyWs.readyState === WebSocket.OPEN) {
+          ptyWs.send(JSON.stringify({ type: "resize", cols: ptyTerm.cols, rows: ptyTerm.rows }));
+        }
+      } catch {}
+    }
+  }
+
+  function writePtyTerm(text) {
+    ensurePtyTerminal();
+    if (ptyTerm) {
+      ptyTerm.write(text);
+    } else {
+      const pre = $("pty-fallback-pre");
+      if (pre) {
+        pre.textContent += stripAnsi(text);
+        pre.scrollTop = pre.scrollHeight;
+      }
+    }
+  }
+
+  function clearPtyTerm() {
+    if (ptyTerm) {
+      ptyTerm.clear();
+    } else {
+      const pre = $("pty-fallback-pre");
+      if (pre) pre.textContent = "";
+    }
   }
 
   async function refreshPtySessions() {
@@ -825,8 +916,9 @@ h3 { margin: 0 0 10px; font-size: 15px; }
   async function connectPty(idOverride) {
     const id = idOverride || $("pty-select").value;
     if (!id) return;
+    ensurePtyTerminal();
     disconnectPty();
-    $("pty-output").textContent = "";
+    clearPtyTerm();
     try {
       const ticket = await issueWsTicket();
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -840,26 +932,33 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       ptyWs.onopen = () => {
         $("pty-badge").className = "badge ok";
         $("pty-badge").textContent = "attached: " + id;
+        fitPtyTerminal();
+        if (ptyTerm) ptyTerm.focus();
       };
       ptyWs.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === "output") {
-            const out = $("pty-output");
-            out.textContent += stripAnsi(msg.data || "");
-            out.scrollTop = out.scrollHeight;
+            writePtyTerm(msg.data || "");
           } else if (msg.type === "exit") {
             $("pty-badge").className = "badge warn";
             $("pty-badge").textContent = "exited: " + id;
           } else if (msg.type === "error") {
-            $("pty-output").textContent += "\n[error] " + msg.message + "\n";
+            writePtyTerm("\r\n[error] " + msg.message + "\r\n");
           }
         } catch {}
       };
       ptyWs.onclose = () => { disconnectPty(); };
     } catch (e) {
-      $("pty-output").textContent = "Connect failed: " + e.message;
+      writePtyTerm("Connect failed: " + e.message + "\r\n");
       disconnectPty();
+    }
+  }
+
+  function sendPtyRaw(data) {
+    if (ptyWs && ptyWs.readyState === WebSocket.OPEN) {
+      ptyWs.send(JSON.stringify({ type: "input", data }));
+      if (ptyTerm) ptyTerm.focus();
     }
   }
 
@@ -868,7 +967,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     const text = $("pty-input").value;
     $("pty-input").value = "";
     const eol = (serverInfo && serverInfo.os === "windows") ? "\r\n" : "\n";
-    ptyWs.send(JSON.stringify({ type: "input", data: text + eol }));
+    sendPtyRaw(text + eol);
   }
 
   $("btn-pty-refresh").addEventListener("click", refreshPtySessions);
@@ -881,7 +980,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     });
     const data = await res.json();
     if (!res.ok) {
-      $("pty-output").textContent = "Create failed (" + res.status + "): " + (data.error || "");
+      writePtyTerm("Create failed (" + res.status + "): " + (data.error || "") + "\r\n");
       return;
     }
     $("pty-new-name").value = "";
@@ -903,12 +1002,11 @@ h3 { margin: 0 0 10px; font-size: 15px; }
   });
   $("btn-pty-send").addEventListener("click", sendPtyLine);
   $("pty-input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendPtyLine(); });
-  $("btn-pty-ctrlc").addEventListener("click", () => {
-    if (ptyWs && ptyWs.readyState === WebSocket.OPEN) {
-      ptyWs.send(JSON.stringify({ type: "input", data: "\x03" }));
-    }
-  });
-  $("btn-pty-clear").addEventListener("click", () => { $("pty-output").textContent = ""; });
+  $("btn-pty-ctrlc").addEventListener("click", () => sendPtyRaw("\x03"));
+  $("btn-pty-ctrlb").addEventListener("click", () => sendPtyRaw("\x02"));
+  $("btn-pty-esc").addEventListener("click", () => sendPtyRaw("\x1b"));
+  $("btn-pty-tab").addEventListener("click", () => sendPtyRaw("\t"));
+  $("btn-pty-clear").addEventListener("click", clearPtyTerm);
 
   // Screen Capture (WebSocket binary stream + Snapshot)
   let screenWs = null;
