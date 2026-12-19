@@ -1,7 +1,7 @@
 # bridge-shellgate 設計・実装仕様書（v2.1 改訂版）
 
 - **対象アプリケーション**: `bridge-shellgate`（フォワードプロキシ + リモートコマンド実行 API + MCP サーバ）
-- **対象基盤**: `veil-proxy` **v0.11.0**（ライブラリモード / `features = ["api"]`、`tokio` クレート非依存）
+- **対象基盤**: `veil-proxy` **v0.11.0**（最小 feature: `handler`, `macro`, `tokio-compat` + Linux 限定 `epoll`、`tokio` クレート非依存、アロケータは `mimalloc`）
 - **対象 OS / アーキテクチャ**:
   - Linux: `x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl`
   - Windows: `x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc`（`+crt-static`）
@@ -103,13 +103,17 @@
 
 ## 3. `veil-proxy` v0.11.0 実装リファレンス
 
-- `Cargo.toml` 依存: `veil-proxy = { version = "0.11.0", features = ["api"] }`（Rust クレート名は `veil`）。`tokio` は追加しない。
+- `Cargo.toml` 依存:
+  - `veil-proxy = { version = "0.11.0", default-features = false, features = ["handler", "macro", "tokio-compat"] }`
+  - `[target.'cfg(target_os = "linux")'.dependencies]` に `veil-proxy = { version = "0.11.0", default-features = false, features = ["epoll"] }`
+  - グローバルアロケータ: `mimalloc = "0.1"`（`src/main.rs` で `#[global_allocator]` 宣言）
+  - HTTPS クライアント: `rustls`（`aws_lc_rs`）+ `rustls-pki-types` + `webpki-roots`
+  - `tokio` は追加しない。
 - 設定構築:
   ```rust
   let mut builder = veil::api::Config::new()
       .builder()
-      .log_level("info")
-      .openapi_enabled(false);
+      .log_level("info");
   // TLS 有効時: builder.listen(&addr).tls(cert, key)
   // 平文時:     builder.listen_cleartext(&addr)
   ```
@@ -147,6 +151,7 @@
 | `--deny-cidr` | `APP_DENY_CIDR` | なし | 拒否する宛先 CIDR（カンマ区切り、`allow` より優先） |
 | `--allow-shell` | `APP_ALLOW_SHELL` | `false` | リクエストの `shell: true` を許可する |
 | `--enable-mcp` | `APP_ENABLE_MCP` | `true` | `POST /mcp` エンドポイントを有効化 |
+| `--enable-ui` | `APP_ENABLE_UI` | `true` | Web ダッシュボード（`GET /`, `GET /ui`）を有効化 |
 | `--exec-timeout-secs` | `APP_EXEC_TIMEOUT_SECS` | `60` | コマンド実行タイムアウト上限（秒） |
 | `--max-output-bytes` | `APP_MAX_OUTPUT_BYTES` | `1048576` | `stdout` / `stderr` / `proxy_http_request` ボディの最大保持バイト数 |
 | `--proxy-connect-timeout-secs` | `APP_PROXY_CONNECT_TIMEOUT_SECS` | `10` | 上流 TCP 接続タイムアウト（秒） |
@@ -166,9 +171,11 @@ bridge-shellgate mcp-stdio --url http://<host>:8080/mcp --token <token> [--timeo
 
 | 引数 | 環境変数 | デフォルト | 説明 |
 |---|---|---|---|
-| `--url` | `APP_MCP_URL` | **必須** | 接続先リモートサーバの `/mcp` URL（`http://...`） |
+| `--url` | `APP_MCP_URL` | **必須** | 接続先リモートサーバの `/mcp` URL（`http://...` / `https://...`） |
 | `--token` | `APP_AUTH_TOKEN` | **必須** | Bearer 認証トークン |
 | `--timeout-secs` | `APP_MCP_TIMEOUT_SECS` | `65` | 1 リクエストあたりの HTTP タイムアウト（秒） |
+| `--ca-cert` | `APP_MCP_CA_CERT` | なし | 自己署名・社内 CA の PEM 証明書パス |
+| `--insecure` | `APP_MCP_INSECURE` | `false` | TLS 証明書検証スキップ（開発・検証用） |
 
 ---
 
