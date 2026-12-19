@@ -38,9 +38,9 @@ portable-pty = "0.9"
 veil-proxy = { version = "0.11.0", default-features = false, features = ["epoll"] }
 x11rb = "0.13"
 
-# Windows 画面キャプチャ（Win32 GDI、追加 DLL なし）
+# Windows 画面キャプチャ（Win32 GDI）および attach コンソール制御（追加 DLL なし）
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 # プロセスグループへの SIGKILL（タイムアウト・キャンセル時に孫プロセスを残さない）
 [target.'cfg(unix)'.dependencies]

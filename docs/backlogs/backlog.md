@@ -25,4 +25,4 @@
 | [F-017](features/F-017-persistent-pty-sessions.md) | 完了 | 機能 | v0.2.0 永続シェルセッション（PTY 常駐・再接続・WebSocket 双方向操作） |
 | [F-018](features/F-018-v020-docs-and-release.md) | 完了 | 機能 | v0.2.0 仕様書・README 更新、3 OS クロスビルド検証、リリースノート整備 |
 | [F-019](features/F-019-dashboard-pty-ux-and-tui.md) | 完了 | 機能 | Web ダッシュボード PTY UX 改善（初回自動ロード・ANSI/OSC 完全対応・TUI 端末エミュレーション） |
-| [F-020](features/F-020-cli-attach-subcommand.md) | 進行中 | 機能 | シェルから永続 PTY セッションへ直接接続する `attach` サブコマンド（http/https・raw 端末・リサイズ対応） |
+| [F-020](features/F-020-cli-attach-subcommand.md) | 完了 | 機能 | シェルから永続 PTY セッションへ直接接続する `attach` サブコマンド（http/https・raw 端末・リサイズ対応） |

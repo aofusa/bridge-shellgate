@@ -19,12 +19,22 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
     let args = CliArgs::parse();
-    if let Some(Command::McpStdio(stdio_args)) = args.command {
-        if let Err(err) = mcp::stdio::run(stdio_args) {
-            eprintln!("error: {err}");
-            std::process::exit(1);
+    match args.command {
+        Some(Command::McpStdio(stdio_args)) => {
+            if let Err(err) = mcp::stdio::run(stdio_args) {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+            return;
         }
-        return;
+        Some(Command::Attach(attach_args)) => {
+            if let Err(err) = session::client::run(attach_args) {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        None => {}
     }
     let state = match AppState::from_cli(args) {
         Ok(state) => state,

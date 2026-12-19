@@ -11,6 +11,51 @@ use std::time::Duration;
 pub enum Command {
     /// ローカルの stdio MCP クライアントとリモートの /mcp エンドポイントを中継する。
     McpStdio(McpStdioArgs),
+    /// リモートサーバ上の永続 PTY セッションへターミナルから直接接続する（Ctrl+] でデタッチ）。
+    Attach(AttachArgs),
+}
+
+/// `attach` サブコマンドの引数。
+#[derive(Debug, Clone, Args)]
+pub struct AttachArgs {
+    /// 接続先サーバのベース URL（例: http://127.0.0.1:8080 または https://...）。
+    #[arg(long, env = "APP_URL")]
+    pub url: String,
+
+    /// API の Bearer トークン。
+    #[arg(long, env = "APP_AUTH_TOKEN")]
+    pub token: String,
+
+    /// 接続する既存セッション ID（省略時は新規作成）。
+    #[arg(long)]
+    pub id: Option<String>,
+
+    /// 新規作成時のセッション名（`--id` 省略時）。
+    #[arg(long)]
+    pub name: Option<String>,
+
+    /// 新規作成時のシェル指定（任意）。
+    #[arg(long)]
+    pub shell: Option<String>,
+
+    /// 新規作成時の作業ディレクトリ（任意）。
+    #[arg(long)]
+    pub cwd: Option<String>,
+
+    /// 自己署名・社内 CA の PEM 証明書ファイルパス（https:// 接続時）。
+    #[arg(long, env = "APP_CA_CERT")]
+    pub ca_cert: Option<String>,
+
+    /// TLS 証明書検証をスキップする（開発・検証用）。
+    #[arg(
+        long,
+        env = "APP_INSECURE",
+        default_value_t = false,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        default_missing_value = "true"
+    )]
+    pub insecure: bool,
 }
 
 /// `mcp-stdio` サブコマンドの引数。

@@ -2,6 +2,8 @@
 //! `portable-pty`（Unix: POSIX PTY / Windows: ConPTY）でシェルを常駐保持し、
 //! クライアントやブラウザが切断・再接続しても作業ディレクトリや環境変数を引き継いで使い回せる。
 
+pub mod client;
+
 use crate::auth::{require_bearer, require_bearer_or_ws_ticket};
 use crate::config::AppState;
 use crate::exec::json_error;
