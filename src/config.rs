@@ -146,6 +146,17 @@ pub struct CliArgs {
     )]
     pub enable_mcp: bool,
 
+    /// Web ダッシュボード（`GET /`）を有効にする。
+    #[arg(
+        long,
+        env = "APP_ENABLE_UI",
+        default_value_t = true,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        default_missing_value = "true"
+    )]
+    pub enable_ui: bool,
+
     /// コマンド実行タイムアウトの上限（秒）。
     #[arg(long, env = "APP_EXEC_TIMEOUT_SECS", default_value_t = 60)]
     pub exec_timeout_secs: u64,
@@ -223,6 +234,7 @@ pub struct AppState {
     pub acl: EgressAcl,
     pub allow_shell: bool,
     pub enable_mcp: bool,
+    pub enable_ui: bool,
     pub exec_timeout_secs: u64,
     pub max_output_bytes: usize,
     pub proxy_connect_timeout: Duration,
@@ -301,6 +313,7 @@ impl AppState {
             acl: EgressAcl::parse(&args.allow_cidr, &args.deny_cidr)?,
             allow_shell: args.allow_shell,
             enable_mcp: args.enable_mcp,
+            enable_ui: args.enable_ui,
             exec_timeout_secs: args.exec_timeout_secs,
             max_output_bytes: args.max_output_bytes,
             proxy_connect_timeout: Duration::from_secs(args.proxy_connect_timeout_secs),
@@ -356,6 +369,7 @@ mod tests {
         assert!(state.enable_http_proxy);
         assert!(!state.allow_shell);
         assert!(state.enable_mcp);
+        assert!(state.enable_ui);
         assert_eq!(state.socks5_listen.port(), 1080);
         assert_eq!(state.http_proxy_listen.port(), 3128);
         assert_eq!(state.exec_timeout_secs, 60);

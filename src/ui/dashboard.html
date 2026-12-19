@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bridge-shellgate Dashboard</title>
+<style>
+:root {
+  --bg: #0f1419;
+  --surface: #171e26;
+  --surface-2: #1f2933;
+  --border: #2c3845;
+  --text: #e6edf3;
+  --muted: #8b9bb0;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --err: #ef4444;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.badge.ok { color: #86efac; border-color: #166534; background: #052e16; }
+.badge.warn { color: #fde68a; border-color: #854d0e; background: #422006; }
+.badge.err { color: #fca5a5; border-color: #991b1b; background: #450a0a; }
+.auth-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+input, select, textarea, button {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+button {
+  cursor: pointer;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+button:hover { background: var(--accent-hover); }
+button.secondary {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+button.secondary:hover { border-color: var(--muted); }
+button.danger { background: #b91c1c; border-color: #b91c1c; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+nav {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  overflow-x: auto;
+}
+nav button {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+}
+nav button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.panel { display: none; }
+.panel.active { display: block; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.row > .grow { flex: 1 1 220px; }
+label.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+textarea {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 13px;
+  resize: vertical;
+}
+pre.output {
+  margin: 0;
+  padding: 12px;
+  background: #0a0e13;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow: auto;
+}
+pre.output.stderr { color: #fca5a5; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.stat {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+}
+.stat .k { font-size: 12px; color: var(--muted); }
+.stat .v { font-size: 16px; font-weight: 700; margin-top: 4px; font-family: var(--mono); }
+.history-item {
+  display: inline-block;
+  margin: 4px 6px 0 0;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-family: var(--mono);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.history-item:hover { border-color: var(--accent); }
+.muted { color: var(--muted); font-size: 13px; }
+h3 { margin: 0 0 10px; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>bridge-shellgate</span>
+    <span id="conn-badge" class="badge">Not connected</span>
+    <span id="os-badge" class="badge" style="display:none"></span>
+  </div>
+  <div class="auth-bar">
+    <input id="token-input" type="password" placeholder="Bearer Token" style="width:220px">
+    <button id="btn-connect" type="button">Connect</button>
+    <button id="btn-logout" type="button" class="secondary">Clear</button>
+  </div>
+</header>
+
+<nav>
+  <button type="button" class="active" data-tab="terminal">Terminal</button>
+  <button type="button" data-tab="http">HTTP Client (cURL)</button>
+  <button type="button" data-tab="dns">DNS Lookup</button>
+  <button type="button" data-tab="overview">Overview &amp; Snippets</button>
+</nav>
+
+<main>
+  <!-- Terminal Tab -->
+  <section id="tab-terminal" class="panel active">
+    <div class="card">
+      <h3>Remote Command Execution</h3>
+      <div class="row">
+        <input id="cmd-program" class="grow" placeholder="Program or shell command (e.g. uname -a / ls -la / dir)" style="font-family:var(--mono)">
+        <input id="cmd-args" class="grow" placeholder="Args (space-separated, used when shell=off)" style="font-family:var(--mono)">
+      </div>
+      <div class="row">
+        <label class="inline"><input id="cmd-shell" type="checkbox"> Run via OS shell (shell: true)</label>
+        <input id="cmd-cwd" placeholder="cwd (optional)" style="width:200px;font-family:var(--mono)">
+        <input id="cmd-timeout" type="number" min="1" value="30" style="width:90px" title="Timeout (sec)">
+        <span class="muted">sec</span>
+        <button id="btn-run-cmd" type="button">Run</button>
+        <button id="btn-cancel-cmd" type="button" class="danger" disabled>Cancel</button>
+        <button id="btn-clear-cmd" type="button" class="secondary">Clear</button>
+      </div>
+      <div id="cmd-history" class="muted"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <strong>Output</strong>
+          <span id="cmd-meta" class="badge" style="margin-left:8px">idle</span>
+        </div>
+        <button id="btn-copy-stdout" type="button" class="secondary">Copy stdout</button>
+      </div>
+      <div class="muted" style="margin-bottom:4px">stdout</div>
+      <pre id="cmd-stdout" class="output"></pre>
+      <div class="muted" style="margin:10px 0 4px">stderr</div>
+      <pre id="cmd-stderr" class="output stderr"></pre>
+    </div>
+  </section>
+
+  <!-- HTTP Client Tab -->
+  <section id="tab-http" class="panel">
+    <div class="card">
+      <h3>Internal HTTP / HTTPS Request (via Server Network)</h3>
+      <div class="row">
+        <select id="http-method">
+          <option>GET</option>
+          <option>POST</option>
+          <option>PUT</option>
+          <option>PATCH</option>
+          <option>DELETE</option>
+          <option>HEAD</option>
+        </select>
+        <input id="http-url" class="grow" placeholder="http://internal-service:8000/ or https://..." style="font-family:var(--mono)">
+        <input id="http-timeout" type="number" min="1" value="15" style="width:80px">
+        <span class="muted">sec</span>
+        <button id="btn-send-http" type="button">Send</button>
+      </div>
+      <div class="row">
+        <label class="inline"><input id="http-insecure" type="checkbox"> Skip TLS verification (self-signed internal HTTPS)</label>
+        <label class="inline"><input id="http-pretty" type="checkbox" checked> Pretty-print JSON response</label>
+      </div>
+      <div class="row">
+        <div class="grow">
+          <div class="muted" style="margin-bottom:4px">Headers (one per line: Key: Value)</div>
+          <textarea id="http-headers" rows="3" placeholder="Accept: application/json"></textarea>
+        </div>
+        <div class="grow">
+          <div class="muted" style="margin-bottom:4px">Request Body (optional)</div>
+          <textarea id="http-body" rows="3" placeholder='{"key": "value"}'></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <strong>Response</strong>
+          <span id="http-meta" class="badge" style="margin-left:8px">idle</span>
+        </div>
+        <button id="btn-copy-http" type="button" class="secondary">Copy body</button>
+      </div>
+      <div class="muted" style="margin-bottom:4px">Headers</div>
+      <pre id="http-resp-headers" class="output" style="max-height:140px;margin-bottom:10px"></pre>
+      <div class="muted" style="margin-bottom:4px">Body</div>
+      <pre id="http-resp-body" class="output"></pre>
+    </div>
+  </section>
+
+  <!-- DNS Lookup Tab -->
+  <section id="tab-dns" class="panel">
+    <div class="card">
+      <h3>Server-side DNS Lookup</h3>
+      <div class="row">
+        <input id="dns-host" class="grow" placeholder="Hostname (e.g. internal-web.local)" style="font-family:var(--mono)">
+        <input id="dns-port" type="number" min="1" max="65535" value="80" style="width:100px">
+        <button id="btn-dns" type="button">Resolve</button>
+      </div>
+      <pre id="dns-output" class="output"></pre>
+    </div>
+  </section>
+
+  <!-- Overview Tab -->
+  <section id="tab-overview" class="panel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h3 style="margin:0">Server Overview</h3>
+        <button id="btn-refresh-info" type="button" class="secondary">Refresh</button>
+      </div>
+      <div id="info-grid" class="grid" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h3>Quick Connection Snippets</h3>
+      <div class="muted" style="margin-bottom:6px">curl via SOCKS5 / HTTP Proxy &amp; MCP stdio bridge</div>
+      <pre id="snippets-box" class="output"></pre>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const TOKEN_KEY = "bsg_token";
+  let serverInfo = null;
+  let cmdAbort = null;
+  const historyList = [];
+
+  // Tabs
+  document.querySelectorAll("nav button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("nav button").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      $("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  function getToken() {
+    return $("token-input").value.trim();
+  }
+
+  function authHeaders() {
+    return {
+      "Authorization": "Bearer " + getToken(),
+      "Content-Type": "application/json"
+    };
+  }
+
+  function setStatus(ok, text) {
+    const b = $("conn-badge");
+    b.className = "badge " + (ok ? "ok" : "err");
+    b.textContent = text;
+  }
+
+  async function connectAndLoadInfo() {
+    const token = getToken();
+    if (!token) {
+      setStatus(false, "Token required");
+      return;
+    }
+    sessionStorage.setItem(TOKEN_KEY, token);
+    try {
+      const res = await fetch("/api/v1/info", { headers: { "Authorization": "Bearer " + token } });
+      if (!res.ok) {
+        setStatus(false, "Auth failed (" + res.status + ")");
+        return;
+      }
+      serverInfo = await res.json();
+      setStatus(true, "Connected");
+      const osb = $("os-badge");
+      osb.style.display = "inline-block";
+      osb.textContent = serverInfo.os + "/" + serverInfo.arch + " v" + serverInfo.version;
+      if (serverInfo.allow_shell) {
+        $("cmd-shell").checked = true;
+      }
+      renderOverview();
+    } catch (e) {
+      setStatus(false, "Error: " + e.message);
+    }
+  }
+
+  function renderOverview() {
+    if (!serverInfo) return;
+    const grid = $("info-grid");
+    grid.textContent = "";
+    const items = [
+      ["OS / Arch", serverInfo.os + " / " + serverInfo.arch],
+      ["Version", serverInfo.version],
+      ["Shell Execution", serverInfo.allow_shell ? "Enabled" : "Disabled"],
+      ["MCP Endpoint", serverInfo.enable_mcp ? "POST /mcp" : "Disabled"],
+      ["SOCKS5 Proxy", serverInfo.proxies.socks5 ? "Port " + serverInfo.proxies.socks5_port : "Disabled"],
+      ["HTTP Proxy", serverInfo.proxies.http_proxy ? "Port " + serverInfo.proxies.http_proxy_port : "Disabled"],
+      ["Unified Proxy", serverInfo.proxies.unified_proxy ? "Port " + serverInfo.proxies.unified_proxy_port : "Disabled"],
+      ["Exec Timeout Cap", serverInfo.exec_timeout_secs + "s"],
+      ["Max Output", serverInfo.max_output_bytes + " bytes"]
+    ];
+    for (const [k, v] of items) {
+      const div = document.createElement("div");
+      div.className = "stat";
+      const dk = document.createElement("div");
+      dk.className = "k";
+      dk.textContent = k;
+      const dv = document.createElement("div");
+      dv.className = "v";
+      dv.textContent = v;
+      div.append(dk, dv);
+      grid.appendChild(div);
+    }
+    const host = location.hostname || "127.0.0.1";
+    const origin = location.origin;
+    const authPart = serverInfo.proxies.proxy_auth ? "USER:PASS@" : "";
+    const lines = [];
+    if (serverInfo.proxies.socks5) {
+      lines.push("# SOCKS5 (remote DNS)");
+      lines.push("curl --proxy socks5h://" + authPart + host + ":" + serverInfo.proxies.socks5_port + " http://internal-service/");
+      lines.push("");
+    }
+    if (serverInfo.proxies.http_proxy) {
+      lines.push("# HTTP Proxy");
+      lines.push("curl --proxy http://" + authPart + host + ":" + serverInfo.proxies.http_proxy_port + " http://internal-service/");
+      lines.push("");
+    }
+    if (serverInfo.enable_mcp) {
+      lines.push("# MCP stdio bridge");
+      lines.push('bridge-shellgate mcp-stdio --url "' + origin + '/mcp" --token "<YOUR_TOKEN>"');
+    }
+    $("snippets-box").textContent = lines.join("\n");
+  }
+
+  // Terminal
+  function addHistory(program, shell) {
+    const key = (shell ? "[sh] " : "") + program;
+    if (!historyList.includes(key)) {
+      historyList.unshift(key);
+      if (historyList.length > 8) historyList.pop();
+    }
+    const box = $("cmd-history");
+    box.textContent = "History: ";
+    for (const item of historyList) {
+      const span = document.createElement("span");
+      span.className = "history-item";
+      span.textContent = item;
+      span.addEventListener("click", () => {
+        if (item.startsWith("[sh] ")) {
+          $("cmd-shell").checked = true;
+          $("cmd-program").value = item.slice(5);
+        } else {
+          $("cmd-shell").checked = false;
+          $("cmd-program").value = item;
+        }
+      });
+      box.appendChild(span);
+    }
+  }
+
+  async function runCommand() {
+    const program = $("cmd-program").value.trim();
+    if (!program) return;
+    const shell = $("cmd-shell").checked;
+    const rawArgs = $("cmd-args").value.trim();
+    const args = (!shell && rawArgs) ? rawArgs.split(/\s+/) : [];
+    const cwd = $("cmd-cwd").value.trim() || undefined;
+    const timeout_secs = parseInt($("cmd-timeout").value, 10) || 30;
+    addHistory(program, shell);
+
+    $("cmd-stdout").textContent = "";
+    $("cmd-stderr").textContent = "";
+    $("cmd-meta").className = "badge warn";
+    $("cmd-meta").textContent = "running...";
+    $("btn-run-cmd").disabled = true;
+    $("btn-cancel-cmd").disabled = false;
+    cmdAbort = new AbortController();
+
+    try {
+      const res = await fetch("/api/v1/exec", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ program, args, shell, cwd, timeout_secs }),
+        signal: cmdAbort.signal
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        $("cmd-meta").className = "badge err";
+        $("cmd-meta").textContent = "HTTP " + res.status;
+        $("cmd-stderr").textContent = data.error || JSON.stringify(data);
+        return;
+      }
+      $("cmd-stdout").textContent = data.stdout || "";
+      $("cmd-stderr").textContent = data.stderr || "";
+      const ok = data.exit_code === 0 && !data.timed_out;
+      $("cmd-meta").className = "badge " + (ok ? "ok" : "err");
+      $("cmd-meta").textContent =
+        "exit=" + data.exit_code +
+        " | " + data.duration_ms + "ms" +
+        (data.timed_out ? " | TIMED OUT" : "") +
+        (data.truncated ? " | TRUNCATED" : "");
+    } catch (e) {
+      $("cmd-meta").className = "badge err";
+      $("cmd-meta").textContent = e.name === "AbortError" ? "aborted" : "error";
+      $("cmd-stderr").textContent = e.message;
+    } finally {
+      $("btn-run-cmd").disabled = false;
+      $("btn-cancel-cmd").disabled = true;
+      cmdAbort = null;
+    }
+  }
+
+  // HTTP Client
+  async function sendHttp() {
+    const url = $("http-url").value.trim();
+    if (!url) return;
+    const method = $("http-method").value;
+    const timeout_secs = parseInt($("http-timeout").value, 10) || 15;
+    const insecure_tls = $("http-insecure").checked;
+    const headers = {};
+    for (const line of $("http-headers").value.split(/\r?\n/)) {
+      const idx = line.indexOf(":");
+      if (idx > 0) {
+        headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      }
+    }
+    const bodyRaw = $("http-body").value;
+    const body = bodyRaw.length > 0 ? bodyRaw : undefined;
+
+    $("http-meta").className = "badge warn";
+    $("http-meta").textContent = "sending...";
+    $("http-resp-headers").textContent = "";
+    $("http-resp-body").textContent = "";
+
+    try {
+      const res = await fetch("/api/v1/http/request", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ url, method, headers, body, timeout_secs, insecure_tls })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        $("http-meta").className = "badge err";
+        $("http-meta").textContent = "HTTP " + res.status;
+        $("http-resp-body").textContent = data.error || JSON.stringify(data);
+        return;
+      }
+      const cls = data.status < 300 ? "ok" : (data.status < 400 ? "" : "err");
+      $("http-meta").className = "badge " + cls;
+      $("http-meta").textContent =
+        "HTTP " + data.status + " | " + data.duration_ms + "ms" +
+        (data.truncated ? " | TRUNCATED" : "");
+      $("http-resp-headers").textContent = Object.entries(data.headers || {})
+        .map(([k, v]) => k + ": " + v)
+        .join("\n");
+      let text = data.body || "";
+      if ($("http-pretty").checked) {
+        try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+      }
+      $("http-resp-body").textContent = text;
+    } catch (e) {
+      $("http-meta").className = "badge err";
+      $("http-meta").textContent = "error";
+      $("http-resp-body").textContent = e.message;
+    }
+  }
+
+  // DNS Lookup
+  async function resolveDns() {
+    const host = $("dns-host").value.trim();
+    if (!host) return;
+    const port = parseInt($("dns-port").value, 10) || 80;
+    $("dns-output").textContent = "Resolving...";
+    try {
+      const res = await fetch(
+        "/api/v1/dns/resolve?host=" + encodeURIComponent(host) + "&port=" + port,
+        { headers: { "Authorization": "Bearer " + getToken() } }
+      );
+      const data = await res.json();
+      $("dns-output").textContent = JSON.stringify(data, null, 2);
+    } catch (e) {
+      $("dns-output").textContent = "Error: " + e.message;
+    }
+  }
+
+  $("btn-connect").addEventListener("click", connectAndLoadInfo);
+  $("btn-refresh-info").addEventListener("click", connectAndLoadInfo);
+  $("btn-logout").addEventListener("click", () => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    $("token-input").value = "";
+    serverInfo = null;
+    setStatus(false, "Cleared");
+    $("os-badge").style.display = "none";
+  });
+  $("btn-run-cmd").addEventListener("click", runCommand);
+  $("cmd-program").addEventListener("keydown", (e) => { if (e.key === "Enter") runCommand(); });
+  $("btn-cancel-cmd").addEventListener("click", () => { if (cmdAbort) cmdAbort.abort(); });
+  $("btn-clear-cmd").addEventListener("click", () => {
+    $("cmd-stdout").textContent = "";
+    $("cmd-stderr").textContent = "";
+    $("cmd-meta").className = "badge";
+    $("cmd-meta").textContent = "idle";
+  });
+  $("btn-copy-stdout").addEventListener("click", () => navigator.clipboard.writeText($("cmd-stdout").textContent));
+  $("btn-send-http").addEventListener("click", sendHttp);
+  $("http-url").addEventListener("keydown", (e) => { if (e.key === "Enter") sendHttp(); });
+  $("btn-copy-http").addEventListener("click", () => navigator.clipboard.writeText($("http-resp-body").textContent));
+  $("btn-dns").addEventListener("click", resolveDns);
+  $("dns-host").addEventListener("keydown", (e) => { if (e.key === "Enter") resolveDns(); });
+
+  const saved = sessionStorage.getItem(TOKEN_KEY);
+  if (saved) {
+    $("token-input").value = saved;
+    connectAndLoadInfo();
+  }
+})();
+</script>
+</body>
+</html>

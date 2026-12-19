@@ -5,6 +5,7 @@ mod config;
 mod exec;
 mod mcp;
 mod proxy;
+mod ui;
 
 use crate::config::{AppState, CliArgs, Command};
 use clap::Parser;
@@ -77,6 +78,9 @@ fn startup_banner(state: &AppState) -> String {
     }
     if state.enable_mcp {
         parts.push("mcp=on".into());
+    }
+    if state.enable_ui {
+        parts.push("ui=on".into());
     }
     format!("bridge-shellgate {}", parts.join(" "))
 }

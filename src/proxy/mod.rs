@@ -424,6 +424,7 @@ mod tests {
             .unwrap(),
             allow_shell: false,
             enable_mcp: true,
+            enable_ui: true,
             exec_timeout_secs: 5,
             max_output_bytes: 4096,
             proxy_connect_timeout: Duration::from_secs(2),
