@@ -7,6 +7,7 @@ mod files;
 mod mcp;
 mod proxy;
 mod screen;
+mod session;
 mod ui;
 
 use crate::config::{AppState, CliArgs, Command};

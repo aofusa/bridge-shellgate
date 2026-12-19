@@ -243,6 +243,33 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       <div class="muted" style="margin:10px 0 4px">stderr</div>
       <pre id="cmd-stderr" class="output stderr"></pre>
     </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="row" style="margin:0">
+          <h3 style="margin:0">Persistent Shell Session (PTY)</h3>
+          <span id="pty-badge" class="badge">disconnected</span>
+        </div>
+        <div class="row" style="margin:0">
+          <button id="btn-pty-refresh" type="button" class="secondary">Refresh</button>
+          <input id="pty-new-name" placeholder="Session name (optional)" style="width:170px;font-family:var(--mono)">
+          <button id="btn-pty-create" type="button">New Session</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <select id="pty-select" class="grow" style="font-family:var(--mono)"></select>
+        <button id="btn-pty-connect" type="button">Connect</button>
+        <button id="btn-pty-disconnect" type="button" class="secondary" disabled>Disconnect</button>
+        <button id="btn-pty-kill" type="button" class="danger">Kill</button>
+      </div>
+      <pre id="pty-output" class="output" style="min-height:180px;max-height:360px;margin-bottom:10px"></pre>
+      <div class="row" style="margin-bottom:0">
+        <input id="pty-input" class="grow" placeholder="Type command and press Enter (state persists across reconnects)" style="font-family:var(--mono)">
+        <button id="btn-pty-send" type="button">Send</button>
+        <button id="btn-pty-ctrlc" type="button" class="secondary">Ctrl+C</button>
+        <button id="btn-pty-clear" type="button" class="secondary">Clear</button>
+      </div>
+    </div>
   </section>
 
   <!-- Files Tab -->
@@ -756,6 +783,132 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     dz.style.borderColor = "var(--border)";
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
   });
+
+  // Persistent PTY Session
+  let ptyWs = null;
+
+  function stripAnsi(str) {
+    return str.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\x1b\][^\x07]*\x07/g, "");
+  }
+
+  async function refreshPtySessions() {
+    const sel = $("pty-select");
+    const prev = sel.value;
+    try {
+      const res = await fetch("/api/v1/sessions", {
+        headers: { "Authorization": "Bearer " + getToken() }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      sel.textContent = "";
+      for (const s of (data.sessions || [])) {
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        opt.textContent = s.id + " (" + s.shell + (s.alive ? ", alive" : ", exited") + ")";
+        sel.appendChild(opt);
+      }
+      if (prev) sel.value = prev;
+    } catch {}
+  }
+
+  function disconnectPty() {
+    if (ptyWs) {
+      ptyWs.close();
+      ptyWs = null;
+    }
+    $("btn-pty-connect").disabled = false;
+    $("btn-pty-disconnect").disabled = true;
+    $("pty-badge").className = "badge";
+    $("pty-badge").textContent = "disconnected";
+  }
+
+  async function connectPty(idOverride) {
+    const id = idOverride || $("pty-select").value;
+    if (!id) return;
+    disconnectPty();
+    $("pty-output").textContent = "";
+    try {
+      const ticket = await issueWsTicket();
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const url = proto + "//" + location.host + "/api/v1/sessions/ws?id=" + encodeURIComponent(id)
+        + "&ticket=" + encodeURIComponent(ticket);
+      ptyWs = new WebSocket(url);
+      $("btn-pty-connect").disabled = true;
+      $("btn-pty-disconnect").disabled = false;
+      $("pty-badge").className = "badge warn";
+      $("pty-badge").textContent = "connecting...";
+      ptyWs.onopen = () => {
+        $("pty-badge").className = "badge ok";
+        $("pty-badge").textContent = "attached: " + id;
+      };
+      ptyWs.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "output") {
+            const out = $("pty-output");
+            out.textContent += stripAnsi(msg.data || "");
+            out.scrollTop = out.scrollHeight;
+          } else if (msg.type === "exit") {
+            $("pty-badge").className = "badge warn";
+            $("pty-badge").textContent = "exited: " + id;
+          } else if (msg.type === "error") {
+            $("pty-output").textContent += "\n[error] " + msg.message + "\n";
+          }
+        } catch {}
+      };
+      ptyWs.onclose = () => { disconnectPty(); };
+    } catch (e) {
+      $("pty-output").textContent = "Connect failed: " + e.message;
+      disconnectPty();
+    }
+  }
+
+  function sendPtyLine() {
+    if (!ptyWs || ptyWs.readyState !== WebSocket.OPEN) return;
+    const text = $("pty-input").value;
+    $("pty-input").value = "";
+    const eol = (serverInfo && serverInfo.os === "windows") ? "\r\n" : "\n";
+    ptyWs.send(JSON.stringify({ type: "input", data: text + eol }));
+  }
+
+  $("btn-pty-refresh").addEventListener("click", refreshPtySessions);
+  $("btn-pty-create").addEventListener("click", async () => {
+    const name = $("pty-new-name").value.trim() || undefined;
+    const res = await fetch("/api/v1/sessions", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ name })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      $("pty-output").textContent = "Create failed (" + res.status + "): " + (data.error || "");
+      return;
+    }
+    $("pty-new-name").value = "";
+    await refreshPtySessions();
+    $("pty-select").value = data.id;
+    connectPty(data.id);
+  });
+  $("btn-pty-connect").addEventListener("click", () => connectPty());
+  $("btn-pty-disconnect").addEventListener("click", disconnectPty);
+  $("btn-pty-kill").addEventListener("click", async () => {
+    const id = $("pty-select").value;
+    if (!id) return;
+    disconnectPty();
+    await fetch("/api/v1/sessions?id=" + encodeURIComponent(id), {
+      method: "DELETE",
+      headers: { "Authorization": "Bearer " + getToken() }
+    });
+    refreshPtySessions();
+  });
+  $("btn-pty-send").addEventListener("click", sendPtyLine);
+  $("pty-input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendPtyLine(); });
+  $("btn-pty-ctrlc").addEventListener("click", () => {
+    if (ptyWs && ptyWs.readyState === WebSocket.OPEN) {
+      ptyWs.send(JSON.stringify({ type: "input", data: "\x03" }));
+    }
+  });
+  $("btn-pty-clear").addEventListener("click", () => { $("pty-output").textContent = ""; });
 
   // Screen Capture (WebSocket binary stream + Snapshot)
   let screenWs = null;
