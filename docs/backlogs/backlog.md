@@ -14,3 +14,9 @@
 | [F-007](features/F-007-mcp-server.md) | 完了 | 機能 | MCP サーバ（Streamable HTTP + stdio ブリッジモード）の設計・実装 |
 | [F-008](features/F-008-docker-proxy-verification.md) | 完了 | 機能 | Docker 内部ネットワークによるフォワードプロキシ機能検証 |
 | [F-009](features/F-009-cross-build-and-os-verification.md) | 完了 | 機能 | 3 OS (x86_64 / aarch64) Docker クロスビルド整備と実機動作確認 |
+| [B-002](bugs/B-002-public-release-sanitization.md) | 未着手 | 不具合 | GitHub 公開前の機密・検証端末接続情報の除去と git 履歴修正 |
+| [F-010](features/F-010-veil-epoll-and-minimal-features.md) | 未着手 | 機能 | veil-proxy の Linux epoll 採用と最小限 feature 化によるサイズ・ビルド最適化 |
+| [F-011](features/F-011-tls-client-enhancement.md) | 未着手 | 機能 | mcp-stdio およびプロキシ HTTP リクエストの HTTPS (TLS) 対応強化 |
+| [F-012](features/F-012-web-dashboard.md) | 未着手 | 機能 | ブラウザから操作できる Web ダッシュボード（シェル・HTTP クライアント・DNS・ステータス） |
+| [F-013](features/F-013-ci-auto-release.md) | 未着手 | 機能 | GitHub Actions による CI およびタグ push 時の自動リリース（リリースノート・成果物添付） |
+| [F-014](features/F-014-readme-build-and-browser-guide.md) | 未着手 | 機能 | README.md への手動ビルド手順・ブラウザプロキシ設定ガイド・ダッシュボード説明の追記 |
