@@ -214,38 +214,14 @@ h3 { margin: 0 0 10px; font-size: 15px; }
 <main>
   <!-- Terminal Tab -->
   <section id="tab-terminal" class="panel active">
-    <div class="card">
-      <h3>Remote Command Execution</h3>
-      <div class="row">
-        <input id="cmd-program" class="grow" placeholder="Program or shell command (e.g. uname -a / ls -la / dir)" style="font-family:var(--mono)">
-        <input id="cmd-args" class="grow" placeholder="Args (space-separated, used when shell=off)" style="font-family:var(--mono)">
+    <div id="pty-disabled-banner" class="card" style="display:none;border-color:#92400e;background:#291d0e">
+      <strong style="color:#fcd34d">Persistent Shell Session (PTY) is disabled</strong>
+      <div class="muted" style="margin-top:4px;color:#fde68a">
+        Start the server with <code>--allow-shell true</code> to use Persistent Shell Sessions (PTY). Showing Remote Command Execution (<code>shell: false</code>) as a fallback.
       </div>
-      <div class="row">
-        <label class="inline"><input id="cmd-shell" type="checkbox"> Run via OS shell (shell: true)</label>
-        <input id="cmd-cwd" placeholder="cwd (optional)" style="width:200px;font-family:var(--mono)">
-        <input id="cmd-timeout" type="number" min="1" value="30" style="width:90px" title="Timeout (sec)">
-        <span class="muted">sec</span>
-        <button id="btn-run-cmd" type="button">Run</button>
-        <button id="btn-cancel-cmd" type="button" class="danger" disabled>Cancel</button>
-        <button id="btn-clear-cmd" type="button" class="secondary">Clear</button>
-      </div>
-      <div id="cmd-history" class="muted"></div>
-    </div>
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <div>
-          <strong>Output</strong>
-          <span id="cmd-meta" class="badge" style="margin-left:8px">idle</span>
-        </div>
-        <button id="btn-copy-stdout" type="button" class="secondary">Copy stdout</button>
-      </div>
-      <div class="muted" style="margin-bottom:4px">stdout</div>
-      <pre id="cmd-stdout" class="output"></pre>
-      <div class="muted" style="margin:10px 0 4px">stderr</div>
-      <pre id="cmd-stderr" class="output stderr"></pre>
     </div>
 
-    <div class="card">
+    <div id="pty-card" class="card">
       <div class="row" style="justify-content:space-between">
         <div class="row" style="margin:0">
           <h3 style="margin:0">Persistent Shell Session (PTY)</h3>
@@ -263,7 +239,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
         <button id="btn-pty-disconnect" type="button" class="secondary" disabled>Disconnect</button>
         <button id="btn-pty-kill" type="button" class="danger">Kill</button>
       </div>
-      <div id="pty-term-wrap" style="background:#0a0e13;border:1px solid var(--border);border-radius:6px;padding:6px;height:360px;overflow:hidden;margin-bottom:10px"></div>
+      <div id="pty-term-wrap" style="background:#0a0e13;border:1px solid var(--border);border-radius:6px;padding:6px;height:calc(100vh - 260px);min-height:420px;overflow:hidden;margin-bottom:10px"></div>
       <div class="row" style="margin-bottom:0">
         <input id="pty-input" class="grow" placeholder="Quick line input (or click terminal above to type directly; vim/tmux supported)" style="font-family:var(--mono)">
         <button id="btn-pty-send" type="button">Send</button>
@@ -272,6 +248,39 @@ h3 { margin: 0 0 10px; font-size: 15px; }
         <button id="btn-pty-esc" type="button" class="secondary" title="Send Esc">Esc</button>
         <button id="btn-pty-tab" type="button" class="secondary" title="Send Tab">Tab</button>
         <button id="btn-pty-clear" type="button" class="secondary">Clear</button>
+      </div>
+    </div>
+
+    <div id="exec-fallback-wrap" style="display:none">
+      <div class="card">
+        <h3>Remote Command Execution (Fallback)</h3>
+        <div class="row">
+          <input id="cmd-program" class="grow" placeholder="Program (e.g. uname / ls / dir)" style="font-family:var(--mono)">
+          <input id="cmd-args" class="grow" placeholder="Args (space-separated)" style="font-family:var(--mono)">
+        </div>
+        <div class="row">
+          <label class="inline"><input id="cmd-shell" type="checkbox"> Run via OS shell (shell: true)</label>
+          <input id="cmd-cwd" placeholder="cwd (optional)" style="width:200px;font-family:var(--mono)">
+          <input id="cmd-timeout" type="number" min="1" value="30" style="width:90px" title="Timeout (sec)">
+          <span class="muted">sec</span>
+          <button id="btn-run-cmd" type="button">Run</button>
+          <button id="btn-cancel-cmd" type="button" class="danger" disabled>Cancel</button>
+          <button id="btn-clear-cmd" type="button" class="secondary">Clear</button>
+        </div>
+        <div id="cmd-history" class="muted"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <strong>Output</strong>
+            <span id="cmd-meta" class="badge" style="margin-left:8px">idle</span>
+          </div>
+          <button id="btn-copy-stdout" type="button" class="secondary">Copy stdout</button>
+        </div>
+        <div class="muted" style="margin-bottom:4px">stdout</div>
+        <pre id="cmd-stdout" class="output"></pre>
+        <div class="muted" style="margin:10px 0 4px">stderr</div>
+        <pre id="cmd-stderr" class="output stderr"></pre>
       </div>
     </div>
   </section>
@@ -472,9 +481,9 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       const osb = $("os-badge");
       osb.style.display = "inline-block";
       osb.textContent = serverInfo.os + "/" + serverInfo.arch + " v" + serverInfo.version;
+      updateTerminalMode();
       if (serverInfo.allow_shell) {
-        $("cmd-shell").checked = true;
-        refreshPtySessions();
+        refreshPtySessions({ autoConnect: true });
       }
       renderOverview();
     } catch (e) {
@@ -801,8 +810,25 @@ h3 { margin: 0 0 10px; font-size: 15px; }
 
   // Persistent PTY Session (xterm.js + FitAddon)
   let ptyWs = null;
+  let ptyActiveId = null;
+  let ptyConnectSeq = 0;
   let ptyTerm = null;
   let ptyFit = null;
+
+  function updateTerminalMode() {
+    const fallback = Boolean(serverInfo && serverInfo.allow_shell === false);
+    $("pty-disabled-banner").style.display = fallback ? "block" : "none";
+    $("exec-fallback-wrap").style.display = fallback ? "block" : "none";
+    $("pty-card").style.display = fallback ? "none" : "block";
+    if (fallback) {
+      disconnectPty();
+      $("cmd-shell").checked = false;
+      $("cmd-shell").disabled = true;
+    } else {
+      $("cmd-shell").disabled = false;
+      fitPtyTerminal();
+    }
+  }
 
   function stripAnsi(str) {
     return str
@@ -882,7 +908,17 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     }
   }
 
-  async function refreshPtySessions() {
+  function resetPtyTerm() {
+    if (ptyTerm) {
+      ptyTerm.reset();
+    } else {
+      const pre = $("pty-fallback-pre");
+      if (pre) pre.textContent = "";
+    }
+  }
+
+  async function refreshPtySessions(opts) {
+    const autoConnect = Boolean(opts && opts.autoConnect);
     const sel = $("pty-select");
     const prev = sel.value;
     try {
@@ -891,22 +927,40 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       });
       if (!res.ok) return;
       const data = await res.json();
+      const sessions = data.sessions || [];
       sel.textContent = "";
-      for (const s of (data.sessions || [])) {
+      for (const s of sessions) {
         const opt = document.createElement("option");
         opt.value = s.id;
         opt.textContent = s.id + " (" + s.shell + (s.alive ? ", alive" : ", exited") + ")";
         sel.appendChild(opt);
       }
-      if (prev) sel.value = prev;
+      if (prev && sessions.some((s) => s.id === prev)) {
+        sel.value = prev;
+      }
+      if (sessions.length === 0) {
+        disconnectPty();
+        resetPtyTerm();
+        return;
+      }
+      if (autoConnect && sel.value && (ptyActiveId !== sel.value || !ptyWs || ptyWs.readyState !== WebSocket.OPEN)) {
+        connectPty(sel.value);
+      }
     } catch {}
   }
 
   function disconnectPty() {
+    ptyConnectSeq++;
     if (ptyWs) {
-      ptyWs.close();
+      const old = ptyWs;
       ptyWs = null;
+      old.onopen = null;
+      old.onmessage = null;
+      old.onclose = null;
+      old.onerror = null;
+      old.close();
     }
+    ptyActiveId = null;
     $("btn-pty-connect").disabled = false;
     $("btn-pty-disconnect").disabled = true;
     $("pty-badge").className = "badge";
@@ -916,26 +970,35 @@ h3 { margin: 0 0 10px; font-size: 15px; }
   async function connectPty(idOverride) {
     const id = idOverride || $("pty-select").value;
     if (!id) return;
+    if ($("pty-select").value !== id) {
+      $("pty-select").value = id;
+    }
     ensurePtyTerminal();
     disconnectPty();
-    clearPtyTerm();
+    const seq = ++ptyConnectSeq;
+    resetPtyTerm();
     try {
       const ticket = await issueWsTicket();
+      if (seq !== ptyConnectSeq) return;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const url = proto + "//" + location.host + "/api/v1/sessions/ws?id=" + encodeURIComponent(id)
         + "&ticket=" + encodeURIComponent(ticket);
-      ptyWs = new WebSocket(url);
+      const ws = new WebSocket(url);
+      ptyWs = ws;
+      ptyActiveId = id;
       $("btn-pty-connect").disabled = true;
       $("btn-pty-disconnect").disabled = false;
       $("pty-badge").className = "badge warn";
       $("pty-badge").textContent = "connecting...";
-      ptyWs.onopen = () => {
+      ws.onopen = () => {
+        if (ptyWs !== ws) return;
         $("pty-badge").className = "badge ok";
         $("pty-badge").textContent = "attached: " + id;
         fitPtyTerminal();
         if (ptyTerm) ptyTerm.focus();
       };
-      ptyWs.onmessage = (ev) => {
+      ws.onmessage = (ev) => {
+        if (ptyWs !== ws) return;
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === "output") {
@@ -948,7 +1011,10 @@ h3 { margin: 0 0 10px; font-size: 15px; }
           }
         } catch {}
       };
-      ptyWs.onclose = () => { disconnectPty(); };
+      ws.onclose = () => {
+        if (ptyWs !== ws) return;
+        disconnectPty();
+      };
     } catch (e) {
       writePtyTerm("Connect failed: " + e.message + "\r\n");
       disconnectPty();
@@ -988,6 +1054,10 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     $("pty-select").value = data.id;
     connectPty(data.id);
   });
+  $("pty-select").addEventListener("change", () => {
+    const id = $("pty-select").value;
+    if (id) connectPty(id);
+  });
   $("btn-pty-connect").addEventListener("click", () => connectPty());
   $("btn-pty-disconnect").addEventListener("click", disconnectPty);
   $("btn-pty-kill").addEventListener("click", async () => {
@@ -998,7 +1068,7 @@ h3 { margin: 0 0 10px; font-size: 15px; }
       method: "DELETE",
       headers: { "Authorization": "Bearer " + getToken() }
     });
-    refreshPtySessions();
+    await refreshPtySessions({ autoConnect: true });
   });
   $("btn-pty-send").addEventListener("click", sendPtyLine);
   $("pty-input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendPtyLine(); });
@@ -1220,6 +1290,10 @@ h3 { margin: 0 0 10px; font-size: 15px; }
     sessionStorage.removeItem(TOKEN_KEY);
     $("token-input").value = "";
     serverInfo = null;
+    disconnectPty();
+    resetPtyTerm();
+    $("pty-select").textContent = "";
+    updateTerminalMode();
     setStatus(false, "Cleared");
     $("os-badge").style.display = "none";
   });

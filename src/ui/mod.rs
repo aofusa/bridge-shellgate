@@ -215,6 +215,9 @@ mod tests {
         let page = api.call(Request::new("GET", "/", vec![], ""));
         assert_eq!(page.status, 200);
         assert!(page.text().contains("bridge-shellgate"));
+        assert!(page.text().contains("pty-disabled-banner"));
+        assert!(page.text().contains("exec-fallback-wrap"));
+        assert!(page.text().contains("pty-select"));
         assert_eq!(api.call(Request::new("GET", "/ui/xterm.js", vec![], "")).status, 200);
         assert_eq!(api.call(Request::new("GET", "/ui/xterm.css", vec![], "")).status, 200);
         assert_eq!(api.call(Request::new("GET", "/ui/addon-fit.js", vec![], "")).status, 200);
