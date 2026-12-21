@@ -1,10 +1,20 @@
 //! CLI、共有状態、宛先 ACL。
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use ipnet::IpNet;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
+
+/// 永続 PTY セッションの環境変数初期化モード。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+pub enum PtyEnvMode {
+    /// GUI 端末や SSH ログインと同様に、親シェルの汚染を遮断したクリーン環境で起動する（既定）。
+    #[default]
+    Clean,
+    /// 親プロセスの環境変数を継承しつつ、マルチプレクサ系およびサーバ機密変数を除去する。
+    Inherit,
+}
 
 /// サブコマンド。省略時はサーバモードで起動する。
 #[derive(Debug, Clone, Subcommand)]
@@ -181,6 +191,10 @@ pub struct CliArgs {
     )]
     pub allow_shell: bool,
 
+    /// 永続 PTY セッションの環境変数初期化モード（`clean` / `inherit`）。
+    #[arg(long, env = "APP_PTY_ENV_MODE", value_enum, default_value_t = PtyEnvMode::Clean)]
+    pub pty_env_mode: PtyEnvMode,
+
     /// `POST /mcp` エンドポイントを有効にする。
     #[arg(
         long,
@@ -321,6 +335,7 @@ pub struct AppState {
     pub proxy_pass: Option<String>,
     pub acl: EgressAcl,
     pub allow_shell: bool,
+    pub pty_env_mode: PtyEnvMode,
     pub enable_mcp: bool,
     pub enable_ui: bool,
     pub enable_files: bool,
@@ -433,6 +448,7 @@ impl AppState {
             proxy_pass: args.proxy_pass,
             acl: EgressAcl::parse(&args.allow_cidr, &args.deny_cidr)?,
             allow_shell: args.allow_shell,
+            pty_env_mode: args.pty_env_mode,
             enable_mcp: args.enable_mcp,
             enable_ui: args.enable_ui,
             enable_files: args.enable_files,
@@ -496,12 +512,17 @@ mod tests {
         assert!(!state.enable_socks5);
         assert!(state.enable_http_proxy);
         assert!(!state.allow_shell);
+        assert_eq!(state.pty_env_mode, PtyEnvMode::Clean);
         assert!(state.enable_mcp);
         assert!(state.enable_ui);
         assert_eq!(state.socks5_listen.port(), 1080);
         assert_eq!(state.http_proxy_listen.port(), 3128);
         assert_eq!(state.exec_timeout_secs, 60);
         assert_eq!(state.max_output_bytes, 1_048_576);
+
+        let inherit_state =
+            AppState::from_cli(args(&["--pty-env-mode", "inherit"])).unwrap();
+        assert_eq!(inherit_state.pty_env_mode, PtyEnvMode::Inherit);
     }
 
     #[test]

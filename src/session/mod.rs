@@ -5,12 +5,13 @@
 pub mod client;
 
 use crate::auth::{require_bearer, require_bearer_or_ws_ticket};
-use crate::config::AppState;
+use crate::config::{AppState, PtyEnvMode};
 use crate::exec::json_error;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -20,6 +21,37 @@ use veil::api::{Request, Response};
 
 const MAX_SESSIONS: usize = 8;
 const HISTORY_CAP_BYTES: usize = 64 * 1024;
+
+/// `inherit` モード（および Windows フォールバック時）に親プロセスから除去する環境変数。
+const STRIPPED_INHERITED_ENV_VARS: &[&str] = &[
+    "TMUX",
+    "TMUX_PANE",
+    "STY",
+    "WINDOW",
+    "TERMCAP",
+    "ZELLIJ",
+    "ZELLIJ_SESSION_NAME",
+    "ZELLIJ_PANE_ID",
+    "SHLVL",
+    "APP_AUTH_TOKEN",
+    "APP_PROXY_PASS",
+];
+
+#[cfg(unix)]
+const DEFAULT_CLEAN_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+#[cfg(unix)]
+const SAFE_PASSTHROUGH_ENV_VARS: &[&str] = &[
+    "LANG",
+    "TZ",
+    "TMPDIR",
+    "TMUX_TMPDIR",
+    "XDG_RUNTIME_DIR",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "SSH_AUTH_SOCK",
+];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionSummary {
@@ -147,6 +179,7 @@ impl SessionManager {
         cwd: Option<String>,
         cols: u16,
         rows: u16,
+        env_mode: PtyEnvMode,
     ) -> Result<SessionSummary, (u16, String)> {
         let mut map = self
             .sessions
@@ -179,10 +212,9 @@ impl SessionManager {
             },
         };
 
-        let shell = shell_override
+        let shell_override = shell_override
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(default_shell);
+            .filter(|s| !s.is_empty());
 
         let pty_system = native_pty_system();
         let pair = pty_system
@@ -194,10 +226,7 @@ impl SessionManager {
             })
             .map_err(|err| (500, format!("failed to open pty: {err}")))?;
 
-        let mut cmd = CommandBuilder::new(&shell);
-        if let Some(dir) = cwd.filter(|s| !s.trim().is_empty()) {
-            cmd.cwd(dir);
-        }
+        let (cmd, shell) = build_pty_command(shell_override.as_deref(), cwd.as_deref(), env_mode);
         let child = pair
             .slave
             .spawn_command(cmd)
@@ -284,17 +313,226 @@ fn manager() -> &'static SessionManager {
     MANAGER.get_or_init(SessionManager::new)
 }
 
-fn default_shell() -> String {
+fn build_pty_command(
+    shell_override: Option<&str>,
+    cwd: Option<&str>,
+    env_mode: PtyEnvMode,
+) -> (CommandBuilder, String) {
+    let parent_env: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    build_pty_command_from_env(shell_override, cwd, env_mode, &parent_env)
+}
+
+fn build_pty_command_from_env(
+    shell_override: Option<&str>,
+    cwd: Option<&str>,
+    env_mode: PtyEnvMode,
+    parent_env: &[(OsString, OsString)],
+) -> (CommandBuilder, String) {
+    let (mut cmd, mut shell_label) = match shell_override {
+        Some(explicit) => (CommandBuilder::new(explicit), explicit.to_string()),
+        None => {
+            #[cfg(unix)]
+            {
+                // Unix では既定シェルをログインシェル（argv[0] が `-bash` / `-zsh` 等）として起動する。
+                let cmd = CommandBuilder::new_default_prog();
+                let label = cmd.get_shell();
+                (cmd, label)
+            }
+            #[cfg(windows)]
+            {
+                let sh = default_shell();
+                (CommandBuilder::new(&sh), sh)
+            }
+        }
+    };
+
+    match env_mode {
+        PtyEnvMode::Clean => {
+            #[cfg(unix)]
+            {
+                apply_unix_clean_env(&mut cmd, parent_env);
+                if shell_override.is_none() {
+                    shell_label = cmd.get_shell();
+                }
+            }
+            #[cfg(windows)]
+            {
+                let _ = parent_env;
+                if let Some(entries) = windows_clean_environment() {
+                    cmd.env_clear();
+                    for (k, v) in entries {
+                        cmd.env(k, v);
+                    }
+                } else {
+                    apply_inherit_env_sanitization(&mut cmd);
+                }
+            }
+        }
+        PtyEnvMode::Inherit => {
+            let _ = parent_env;
+            apply_inherit_env_sanitization(&mut cmd);
+        }
+    }
+
+    if let Some(dir) = cwd.map(str::trim).filter(|s| !s.is_empty()) {
+        cmd.cwd(dir);
+    }
+
+    (cmd, shell_label)
+}
+
+fn apply_inherit_env_sanitization(cmd: &mut CommandBuilder) {
+    for key in STRIPPED_INHERITED_ENV_VARS {
+        cmd.env_remove(key);
+    }
     #[cfg(unix)]
     {
-        std::env::var("SHELL")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "/bin/sh".into())
+        cmd.env("TERM", "xterm-256color");
+        if cmd.get_env("COLORTERM").is_none() {
+            cmd.env("COLORTERM", "truecolor");
+        }
     }
-    #[cfg(windows)]
-    {
-        "powershell.exe".into()
+}
+
+#[cfg(unix)]
+struct UnixPasswdInfo {
+    user: Option<String>,
+    home: Option<String>,
+    shell: Option<String>,
+}
+
+#[cfg(unix)]
+fn unix_passwd_info() -> UnixPasswdInfo {
+    use std::ffi::CStr;
+    // SAFETY: `getpwuid` は現在プロセスの実 UID に対する passwd エントリを返す。
+    // 返却ポインタの文字列は直ちに String へ複製する。
+    let ent = unsafe { libc::getpwuid(libc::getuid()) };
+    if ent.is_null() {
+        return UnixPasswdInfo {
+            user: None,
+            home: None,
+            shell: None,
+        };
+    }
+    let read_cstr = |ptr: *const libc::c_char| -> Option<String> {
+        if ptr.is_null() {
+            return None;
+        }
+        unsafe { CStr::from_ptr(ptr) }
+            .to_str()
+            .ok()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    let user = read_cstr(unsafe { (*ent).pw_name });
+    let home = read_cstr(unsafe { (*ent).pw_dir });
+    let shell = read_cstr(unsafe { (*ent).pw_shell });
+    UnixPasswdInfo { user, home, shell }
+}
+
+#[cfg(unix)]
+fn apply_unix_clean_env(cmd: &mut CommandBuilder, parent_env: &[(OsString, OsString)]) {
+    let find_parent = |name: &str| -> Option<&OsString> {
+        parent_env
+            .iter()
+            .find(|(k, v)| k.to_str() == Some(name) && !v.is_empty())
+            .map(|(_, v)| v)
+    };
+
+    let pw = unix_passwd_info();
+    let home = pw
+        .home
+        .map(OsString::from)
+        .or_else(|| find_parent("HOME").cloned());
+    let user = pw
+        .user
+        .map(OsString::from)
+        .or_else(|| find_parent("USER").cloned())
+        .or_else(|| find_parent("LOGNAME").cloned());
+    let shell = pw
+        .shell
+        .filter(|p| std::path::Path::new(p).is_file())
+        .map(OsString::from)
+        .or_else(|| find_parent("SHELL").cloned())
+        .unwrap_or_else(|| OsString::from("/bin/sh"));
+
+    cmd.env_clear();
+    if let Some(h) = home {
+        cmd.env("HOME", h);
+    }
+    if let Some(u) = user {
+        cmd.env("USER", &u);
+        cmd.env("LOGNAME", u);
+    }
+    cmd.env("SHELL", shell);
+    cmd.env("PATH", DEFAULT_CLEAN_PATH);
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+
+    for (k, v) in parent_env {
+        if v.is_empty() {
+            continue;
+        }
+        let Some(key) = k.to_str() else {
+            continue;
+        };
+        if SAFE_PASSTHROUGH_ENV_VARS.contains(&key) || key.starts_with("LC_") {
+            cmd.env(k, v);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn default_shell() -> String {
+    "powershell.exe".into()
+}
+
+#[cfg(windows)]
+fn windows_clean_environment() -> Option<Vec<(OsString, OsString)>> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStringExt;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
+    use windows_sys::Win32::System::Environment::{
+        CreateEnvironmentBlock, DestroyEnvironmentBlock,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token) == 0 {
+            return None;
+        }
+        let mut block: *mut c_void = null_mut();
+        // bInherit = 0 (FALSE): 親プロセスの環境を継承せず、システム+ユーザの最新レジストリ環境を取得する。
+        let ok = CreateEnvironmentBlock(&mut block, token, 0);
+        CloseHandle(token);
+        if ok == 0 || block.is_null() {
+            return None;
+        }
+
+        let mut entries = Vec::new();
+        let mut ptr = block as *const u16;
+        while *ptr != 0 {
+            let mut len = 0usize;
+            while *ptr.add(len) != 0 {
+                len += 1;
+            }
+            let slice = std::slice::from_raw_parts(ptr, len);
+            // 先頭が '=' の特殊エントリ（ドライブ別カレントディレクトリ等）は除外し、KEY=VALUE を分割する。
+            if let Some(eq_pos) = slice.iter().position(|&c| c == b'=' as u16) {
+                if eq_pos > 0 {
+                    let key = OsString::from_wide(&slice[..eq_pos]);
+                    let val = OsString::from_wide(&slice[eq_pos + 1..]);
+                    entries.push((key, val));
+                }
+            }
+            ptr = ptr.add(len + 1);
+        }
+        DestroyEnvironmentBlock(block);
+        Some(entries)
     }
 }
 
@@ -359,8 +597,16 @@ async fn create_session_api(req: Request) -> Response {
             Err(err) => return json_error(400, &format!("invalid json: {err}")),
         }
     };
+    let env_mode = state.pty_env_mode;
     match veil::tokio::task::spawn_blocking(move || {
-        manager().create(body.name, body.shell, body.cwd, body.cols, body.rows)
+        manager().create(
+            body.name,
+            body.shell,
+            body.cwd,
+            body.cols,
+            body.rows,
+            env_mode,
+        )
     })
     .await
     {
@@ -480,7 +726,7 @@ mod tests {
         let shell = Some("cmd.exe".to_string());
 
         let created = mgr
-            .create(Some("test1".into()), shell, None, 80, 24)
+            .create(Some("test1".into()), shell, None, 80, 24, PtyEnvMode::Clean)
             .unwrap();
         assert_eq!(created.id, "test1");
         assert!(created.alive);
@@ -522,5 +768,127 @@ mod tests {
 
         mgr.delete("test1").unwrap();
         assert!(mgr.list().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clean_mode_unix_builds_minimal_login_shell_env() {
+        let fake_parent: Vec<(OsString, OsString)> = vec![
+            ("TMUX".into(), "/tmp/tmux-1000/default,12345,0".into()),
+            ("TMUX_PANE".into(), "%1".into()),
+            ("TMUX_TMPDIR".into(), "/var/tmp/custom-tmux".into()),
+            ("STY".into(), "1234.pts-0.host".into()),
+            ("ZELLIJ".into(), "0".into()),
+            ("VIRTUAL_ENV".into(), "/tmp/some-venv".into()),
+            ("APP_AUTH_TOKEN".into(), "super-secret".into()),
+            ("APP_PROXY_PASS".into(), "proxy-secret".into()),
+            ("SHLVL".into(), "3".into()),
+            ("TERM".into(), "dumb".into()),
+            ("LANG".into(), "ja_JP.UTF-8".into()),
+            ("LC_ALL".into(), "C.UTF-8".into()),
+            ("SSH_AUTH_SOCK".into(), "/tmp/ssh-agent.sock".into()),
+            ("CUSTOM_POLLUTED_VAR".into(), "should-not-leak".into()),
+        ];
+
+        let (cmd, _shell) =
+            build_pty_command_from_env(None, None, PtyEnvMode::Clean, &fake_parent);
+
+        assert!(cmd.is_default_prog(), "default shell must run as login shell");
+        assert_eq!(cmd.get_env("TERM").and_then(|v| v.to_str()), Some("xterm-256color"));
+        assert_eq!(cmd.get_env("COLORTERM").and_then(|v| v.to_str()), Some("truecolor"));
+        assert_eq!(cmd.get_env("PATH").and_then(|v| v.to_str()), Some(DEFAULT_CLEAN_PATH));
+        assert_eq!(cmd.get_env("LANG").and_then(|v| v.to_str()), Some("ja_JP.UTF-8"));
+        assert_eq!(cmd.get_env("LC_ALL").and_then(|v| v.to_str()), Some("C.UTF-8"));
+        assert_eq!(
+            cmd.get_env("TMUX_TMPDIR").and_then(|v| v.to_str()),
+            Some("/var/tmp/custom-tmux")
+        );
+        assert_eq!(
+            cmd.get_env("SSH_AUTH_SOCK").and_then(|v| v.to_str()),
+            Some("/tmp/ssh-agent.sock")
+        );
+
+        for stripped in [
+            "TMUX",
+            "TMUX_PANE",
+            "STY",
+            "ZELLIJ",
+            "VIRTUAL_ENV",
+            "APP_AUTH_TOKEN",
+            "APP_PROXY_PASS",
+            "SHLVL",
+            "CUSTOM_POLLUTED_VAR",
+        ] {
+            assert!(
+                cmd.get_env(stripped).is_none(),
+                "clean mode must not inherit {stripped}"
+            );
+        }
+    }
+
+    #[test]
+    fn inherit_mode_strips_multiplexer_and_secret_vars() {
+        let mut cmd = CommandBuilder::new("sh");
+        cmd.env("TMUX", "/tmp/tmux-1000/default,1,0");
+        cmd.env("TMUX_PANE", "%0");
+        cmd.env("STY", "123.pts");
+        cmd.env("ZELLIJ", "0");
+        cmd.env("SHLVL", "4");
+        cmd.env("APP_AUTH_TOKEN", "secret");
+        cmd.env("APP_PROXY_PASS", "pw");
+        cmd.env("KEEP_ME", "yes");
+
+        apply_inherit_env_sanitization(&mut cmd);
+
+        for stripped in STRIPPED_INHERITED_ENV_VARS {
+            assert!(
+                cmd.get_env(stripped).is_none(),
+                "inherit mode must strip {stripped}"
+            );
+        }
+        assert_eq!(cmd.get_env("KEEP_ME").and_then(|v| v.to_str()), Some("yes"));
+        #[cfg(unix)]
+        assert_eq!(cmd.get_env("TERM").and_then(|v| v.to_str()), Some("xterm-256color"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clean_mode_pty_session_sets_xterm_and_unsets_tmux() {
+        let mgr = SessionManager::new();
+        let created = mgr
+            .create(
+                Some("clean1".into()),
+                Some("/bin/sh".into()),
+                None,
+                80,
+                24,
+                PtyEnvMode::Clean,
+            )
+            .unwrap();
+        assert!(created.alive);
+
+        let session = mgr.get("clean1").unwrap();
+        session
+            .write_input(b"echo RESULT:${TERM}:${TMUX:-UNSET}\n")
+            .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut saw = false;
+        while Instant::now() < deadline {
+            if session
+                .history_snapshot()
+                .contains("RESULT:xterm-256color:UNSET")
+            {
+                saw = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            saw,
+            "expected RESULT:xterm-256color:UNSET, got: {}",
+            session.history_snapshot()
+        );
+        mgr.delete("clean1").unwrap();
     }
 }

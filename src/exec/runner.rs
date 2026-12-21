@@ -97,6 +97,20 @@ fn validate(req: &ExecRequest, limits: &ExecLimits) -> Result<(), String> {
     Ok(())
 }
 
+/// 単発コマンド実行時に親プロセスから継承させない環境変数（マルチプレクサ系・サーバ機密）。
+const STRIPPED_EXEC_ENV_VARS: &[&str] = &[
+    "TMUX",
+    "TMUX_PANE",
+    "STY",
+    "WINDOW",
+    "TERMCAP",
+    "ZELLIJ",
+    "ZELLIJ_SESSION_NAME",
+    "ZELLIJ_PANE_ID",
+    "APP_AUTH_TOKEN",
+    "APP_PROXY_PASS",
+];
+
 fn spawn_command(req: &ExecRequest) -> Result<Child, String> {
     let mut command = if req.shell {
         #[cfg(unix)]
@@ -125,6 +139,9 @@ fn spawn_command(req: &ExecRequest) -> Result<Child, String> {
     };
     if let Some(cwd) = &req.cwd {
         command.current_dir(cwd);
+    }
+    for key in STRIPPED_EXEC_ENV_VARS {
+        command.env_remove(key);
     }
     if let Some(env) = &req.env {
         command.envs(env);
@@ -365,6 +382,42 @@ mod tests {
         let response = run_sync(req, limits(5, 1024, true)).unwrap();
         assert_eq!(response.exit_code, 0);
         assert!(response.stdout.contains("hi"));
+    }
+
+    #[test]
+    fn exec_strips_tmux_by_default_but_allows_explicit_req_env_override() {
+        let mut req = {
+            #[cfg(unix)]
+            {
+                let mut r = request("echo TMUX=${TMUX:-UNSET}", &[]);
+                r.shell = true;
+                r
+            }
+            #[cfg(windows)]
+            {
+                let mut r = request("if defined TMUX (echo TMUX=%TMUX%) else (echo TMUX=UNSET)", &[]);
+                r.shell = true;
+                r
+            }
+        };
+        let resp = run_sync(req.clone(), limits(5, 1024, true)).unwrap();
+        assert_eq!(resp.exit_code, 0);
+        assert!(
+            resp.stdout.contains("TMUX=UNSET"),
+            "expected TMUX=UNSET, got: {}",
+            resp.stdout
+        );
+
+        let mut env = std::collections::HashMap::new();
+        env.insert("TMUX".into(), "explicit-override".into());
+        req.env = Some(env);
+        let resp_override = run_sync(req, limits(5, 1024, true)).unwrap();
+        assert_eq!(resp_override.exit_code, 0);
+        assert!(
+            resp_override.stdout.contains("TMUX=explicit-override"),
+            "expected explicit override, got: {}",
+            resp_override.stdout
+        );
     }
 
     #[cfg(unix)]

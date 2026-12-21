@@ -423,6 +423,7 @@ mod tests {
             )
             .unwrap(),
             allow_shell: false,
+            pty_env_mode: crate::config::PtyEnvMode::Clean,
             enable_mcp: true,
             enable_ui: true,
             enable_files: false,
