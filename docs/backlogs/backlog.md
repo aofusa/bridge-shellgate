@@ -27,3 +27,4 @@
 | [F-019](features/F-019-dashboard-pty-ux-and-tui.md) | 完了 | 機能 | Web ダッシュボード PTY UX 改善（初回自動ロード・ANSI/OSC 完全対応・TUI 端末エミュレーション） |
 | [F-020](features/F-020-cli-attach-subcommand.md) | 完了 | 機能 | シェルから永続 PTY セッションへ直接接続する `attach` サブコマンド（http/https・raw 端末・リサイズ対応） |
 | [F-021](features/F-021-terminal-tab-pty-focus-and-autoswitch.md) | 完了 | 機能 | Web ダッシュボード Terminal タブの PTY 専有化・セッション選択時自動切替・`--allow-shell false` 代替表示 |
+| [B-003](bugs/B-003-pty-clean-login-shell-env.md) | 完了 | 不具合 | tmux 等の親環境変数継承により PTY セッションから tmux アタッチできない不具合（クリーン環境 + ログインシェル化） |

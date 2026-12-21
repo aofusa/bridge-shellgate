@@ -150,6 +150,7 @@
 | `--allow-cidr` | `APP_ALLOW_CIDR` | なし（全許可） | 許可する宛先 CIDR（カンマ区切り） |
 | `--deny-cidr` | `APP_DENY_CIDR` | なし | 拒否する宛先 CIDR（カンマ区切り、`allow` より優先） |
 | `--allow-shell` | `APP_ALLOW_SHELL` | `false` | リクエストの `shell: true` を許可する |
+| `--pty-env-mode` | `APP_PTY_ENV_MODE` | `clean` | 永続 PTY セッションの環境変数初期化モード（`clean`: クリーン環境 + ログインシェル / `inherit`: 親継承 + マルチプレクサ・機密変数除去） |
 | `--enable-mcp` | `APP_ENABLE_MCP` | `true` | `POST /mcp` エンドポイントを有効化 |
 | `--enable-ui` | `APP_ENABLE_UI` | `true` | Web ダッシュボード（`GET /`, `GET /ui`）を有効化 |
 | `--enable-files` | `APP_ENABLE_FILES` | `false` | ファイル転送 API（`/api/v1/files/*`）を有効化 |

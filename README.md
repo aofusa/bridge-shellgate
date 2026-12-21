@@ -235,6 +235,7 @@ curl -X POST http://<server>:8080/api/v1/exec \
 | `--allow-cidr` | `APP_ALLOW_CIDR` | なし（全許可） | プロキシ宛先の許可 CIDR（カンマ区切り） |
 | `--deny-cidr` | `APP_DENY_CIDR` | なし | プロキシ宛先の拒否 CIDR（`allow` より優先） |
 | `--allow-shell` | `APP_ALLOW_SHELL` | `false` | `shell: true` 実行の許可 |
+| `--pty-env-mode` | `APP_PTY_ENV_MODE` | `clean` | 永続 PTY セッションの環境初期化モード（`clean`: クリーン環境 + ログインシェル / `inherit`: 親環境継承 + `TMUX` 等衝突変数除去） |
 | `--enable-mcp` | `APP_ENABLE_MCP` | `true` | `POST /mcp` の有効化 |
 | `--enable-ui` | `APP_ENABLE_UI` | `true` | Web ダッシュボード（`GET /`）の有効化 |
 | `--enable-files` | `APP_ENABLE_FILES` | `false` | ファイル転送 API（`/api/v1/files/*`）の有効化 |
